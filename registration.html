@@ -85,10 +85,11 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-size:15px;line
 .item-list{display:flex;flex-direction:column;gap:6px}
 .item-row{display:flex;justify-content:space-between;align-items:center;background:#f8f9fc;border-radius:10px;padding:10px 14px;gap:8px;flex-wrap:wrap;transition:var(--tx)}
 .item-row:hover{background:#f0f2f7}
+.item-row.disabled{opacity:.55;background:#f7f8fa}
 .item-row .item-main{flex:1;min-width:0}
 .item-row .item-title{font-weight:700;font-size:13px;color:var(--text);word-break:break-word}
 .item-row .item-sub{font-size:11px;color:var(--text-3);margin-top:2px;word-break:break-word}
-.item-row .item-actions{display:flex;gap:4px;flex-shrink:0}
+.item-row .item-actions{display:flex;gap:4px;flex-shrink:0;flex-wrap:wrap}
 .program-card{background:#fafbfc;border:1px solid rgba(0,0,0,.05);border-radius:10px;margin-bottom:8px;overflow:hidden}
 .program-header{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;cursor:pointer;gap:8px;flex-wrap:wrap}
 .program-header:hover{background:rgba(245,176,66,.03)}
@@ -172,6 +173,17 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-size:15px;line
 .empty-state i{font-size:32px;opacity:.3;display:block;margin-bottom:10px}
 .auto-row{display:flex;gap:6px;align-items:center}
 .auto-row input{flex:1}
+/* ---------- QUALIFICATION SECTION ---------- */
+.section-block{margin-bottom:24px}
+.section-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;flex-wrap:wrap}
+.section-head h2{font-size:15px;font-weight:800;color:var(--text);display:flex;align-items:center;gap:8px}
+.section-head h2 i{color:var(--gold-dark)}
+.qual-pill{background:rgba(46,204,113,.14);color:#1e8449;font-size:10px;font-weight:800;padding:2px 9px;border-radius:30px;margin-left:6px;white-space:nowrap;display:inline-flex;align-items:center;gap:4px}
+.qual-pill.unassigned{background:rgba(230,57,70,.12);color:var(--red)}
+.qual-pill.hidden-q{background:rgba(0,0,0,.06);color:var(--text-3)}
+.warn-row{background:rgba(230,57,70,.07);border:1px dashed rgba(230,57,70,.35);color:#b32431;font-size:11px;font-weight:700;padding:10px 14px;border-radius:var(--r-sm);margin-top:10px;display:flex;align-items:center;gap:8px;line-height:1.4}
+.warn-row i{flex-shrink:0}
+.qual-filter-note{font-size:11px;color:var(--text-3);margin-top:4px}
 @media(max-width:520px){
   .header{padding:10px 12px}
   .header h1{font-size:15px}
@@ -232,15 +244,40 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-size:15px;line
       <div class="info-banner">
         <i class="fas fa-info-circle"></i>
         <div>
-          Set up <b>Colleges → Programs → Class Categories</b> and <b>Intakes</b>.
-          Each <b>program</b> has its own code, which is also the <b>class code</b>.
+          Set up <b>Qualifications → Colleges → Programs → Class Categories</b> and <b>Intakes</b>.
+          Every program belongs to exactly <b>one qualification</b> (Craft Certificate, Certificate, Diploma, Degree, Masters, PhD…).
+          On the student form, a student first picks a <b>qualification</b>, then only sees the <b>programs</b> that belong to it.
           Admin sets the <b>years</b>, <b>terms per year</b> (cumulative numbering: Year&nbsp;2 starts at Term&nbsp;4 if Year&nbsp;1 had 3 terms), and <b>categories (A–Z) in bulk</b>.
-          Students then pick the category, year and term. Use the green <b>📅 Term Dates</b> button on each program to set exact start/end dates and times (to the second).
-          Use <b>↑ ↓</b> arrows to rearrange colleges and programs.
+          Use the green <b>📅 Term Dates</b> button on each program to set exact start/end dates and times (to the second).
+          Use <b>↑ ↓</b> arrows to rearrange qualifications, colleges and programs.
         </div>
       </div>
-      <div id="collegesList"></div>
-      <button class="add-btn" onclick="openCollegeModal()"><i class="fas fa-plus"></i> Add College</button>
+
+      <!-- ============ QUALIFICATIONS ============ -->
+      <div class="section-block">
+        <div class="section-head">
+          <h2><i class="fas fa-certificate"></i> Qualifications</h2>
+          <button class="mini-btn" onclick="openQualificationModal()"><i class="fas fa-plus"></i> Add Qualification</button>
+        </div>
+        <div class="info-banner" style="margin-bottom:10px">
+          <i class="fas fa-info-circle"></i>
+          <div>
+            These are the <b>levels/qualifications</b> a student chooses <b>first</b> — e.g. <b>Craft Certificate, Certificate, Diploma, Degree, Masters, PhD</b>.
+            Add, rename, hide or reorder them here. Each <b>program</b> is attached to one of these (set it inside the program editor).
+            Programs that have no qualification yet are flagged in red so you can assign them.
+          </div>
+        </div>
+        <div id="qualificationsList"></div>
+      </div>
+
+      <!-- ============ COLLEGES / PROGRAMS ============ -->
+      <div class="section-block">
+        <div class="section-head">
+          <h2><i class="fas fa-university"></i> Colleges &amp; Programs</h2>
+        </div>
+        <div id="collegesList"></div>
+        <button class="add-btn" onclick="openCollegeModal()"><i class="fas fa-plus"></i> Add College</button>
+      </div>
     </section>
   </main>
 </div>
@@ -294,6 +331,38 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-size:15px;line
   </div>
 </div>
 
+<!-- ==================== QUALIFICATION MODAL ==================== -->
+<div id="qualificationModal" class="modal-overlay">
+  <div class="modal-box">
+    <button class="close-modal" onclick="closeModal('qualificationModal')">&times;</button>
+    <h3 id="qualificationModalTitle">Add Qualification</h3>
+    <form id="qualificationForm">
+      <input type="hidden" id="qualificationEditId">
+      <div class="form-row">
+        <label>Qualification Name</label>
+        <input type="text" id="qualificationName" required placeholder="e.g. Diploma" list="qualificationSuggestions">
+        <datalist id="qualificationSuggestions">
+          <option value="Craft Certificate"></option>
+          <option value="Certificate"></option>
+          <option value="Advanced Certificate"></option>
+          <option value="Diploma"></option>
+          <option value="Degree"></option>
+          <option value="Masters"></option>
+          <option value="PhD"></option>
+        </datalist>
+        <small>This is what students see in the "Qualification" dropdown (e.g. Craft Certificate, Certificate, Diploma, Degree, Masters, PhD).</small>
+      </div>
+      <div class="form-row">
+        <label class="checkbox-label"><input type="checkbox" id="qualificationEnabled" checked> Enabled (visible to students)</label>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn-cancel" onclick="closeModal('qualificationModal')">Cancel</button>
+        <button type="submit" class="btn-primary"><i class="fas fa-check"></i> Save Qualification</button>
+      </div>
+    </form>
+  </div>
+</div>
+
 <!-- ==================== COLLEGE MODAL ==================== -->
 <div id="collegeModal" class="modal-overlay">
   <div class="modal-box">
@@ -330,19 +399,28 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-size:15px;line
         <input type="text" id="programName" required placeholder="e.g. Mechanical Engineering">
       </div>
       <div class="form-row">
+        <label>Qualification <span style="color:var(--red)">*</span></label>
+        <select id="programQualification" onchange="syncLevelFromQualification()">
+          <option value="">— Select qualification —</option>
+        </select>
+        <small>Students choose this qualification first, then only see programs that belong to it.</small>
+      </div>
+      <div class="form-row">
         <label>Program Code (= Class Code)</label>
         <input type="text" id="programCode" placeholder="e.g. MECH" style="text-transform:uppercase">
         <small>This code is shown to students as the class code.</small>
       </div>
       <div class="form-row">
-        <label>Level</label>
+        <label>Level (free text / auto-filled from qualification)</label>
         <input type="text" id="programLevel" list="levelOptions" placeholder="e.g. Diploma">
         <datalist id="levelOptions">
-          <option value="Diploma"></option>
-          <option value="Advanced Certificate"></option>
           <option value="Craft Certificate"></option>
-          <option value="Technician Certificate"></option>
           <option value="Certificate"></option>
+          <option value="Advanced Certificate"></option>
+          <option value="Diploma"></option>
+          <option value="Degree"></option>
+          <option value="Masters"></option>
+          <option value="PhD"></option>
         </datalist>
       </div>
       <div class="form-row">
@@ -490,6 +568,17 @@ const SETUP_REF = ref(db, 'system/registrationSetup');
 /* ---------- DEFAULT SCHEMA ---------- */
 const SYSTEM_KEYS = ['email', 'password', 'confirmPassword'];
 
+/* ---------- DEFAULT QUALIFICATIONS (admin can add / rename / reorder / hide) ---------- */
+const DEFAULT_QUALIFICATIONS = {
+  q_craft:   { id:'q_craft',   name:'Craft Certificate',    order:1, enabled:true },
+  q_cert:    { id:'q_cert',    name:'Certificate',          order:2, enabled:true },
+  q_advcert: { id:'q_advcert', name:'Advanced Certificate', order:3, enabled:true },
+  q_dip:     { id:'q_dip',     name:'Diploma',              order:4, enabled:true },
+  q_deg:     { id:'q_deg',     name:'Degree',               order:5, enabled:true },
+  q_mast:    { id:'q_mast',    name:'Masters',              order:6, enabled:true },
+  q_phd:     { id:'q_phd',     name:'PhD',                  order:7, enabled:true }
+};
+
 const DEFAULT_STUDENT_FIELDS = {
   firstName:   { id:'firstName',   label:'First Name',     type:'text',     required:true,  enabled:true, order:1 },
   middleName:  { id:'middleName',  label:'Middle Name',    type:'text',     required:false, enabled:false,order:2 },
@@ -506,11 +595,12 @@ const DEFAULT_STUDENT_FIELDS = {
   nrcBack:     { id:'nrcBack',     label:'NRC Back',       type:'image',    required:true,  enabled:true, order:22 }
 };
 const DEFAULT_STUDENT_HIERARCHY = {
-  college:   { id:'college',   label:'College',    enabled:true, required:true, order:30 },
-  program:   { id:'program',   label:'Program',    enabled:true, required:true, order:31 },
-  class:     { id:'class',     label:'Class',      enabled:true, required:true, order:32 },
-  intake:    { id:'intake',    label:'Intake',     enabled:true, required:true, order:33 },
-  studyMode: { id:'studyMode', label:'Study Mode', enabled:true, required:true, order:34, options:['FULL TIME','ODFL'] }
+  college:       { id:'college',       label:'College',       enabled:true, required:true, order:30 },
+  qualification: { id:'qualification', label:'Qualification', enabled:true, required:true, order:31 },
+  program:       { id:'program',       label:'Program',       enabled:true, required:true, order:32 },
+  class:         { id:'class',         label:'Class',         enabled:true, required:true, order:33 },
+  intake:        { id:'intake',        label:'Intake',        enabled:true, required:true, order:34 },
+  studyMode:     { id:'studyMode',     label:'Study Mode',    enabled:true, required:true, order:35, options:['FULL TIME','ODFL'] }
 };
 
 const DEFAULT_LECTURER_FIELDS = {
@@ -529,6 +619,7 @@ const DEFAULT_LECTURER_HIERARCHY = {
 let STATE = {
   student: { fields:{}, hierarchy:{} },
   lecturer:{ fields:{}, hierarchy:{} },
+  qualifications:{},
   colleges:{}
 };
 
@@ -538,6 +629,7 @@ const CATEGORY_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 function escapeHtml(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function uid(){return 'x'+Math.random().toString(36).slice(2,10)}
 function slugKey(label){return label.toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'') || ('field_'+uid())}
+function clone(o){return JSON.parse(JSON.stringify(o))}
 function showToast(msg,type='info'){
   const t=document.createElement('div');
   t.className='toast';
@@ -583,6 +675,53 @@ function getTermInfo(termsPerYear, years){
   return out;
 }
 
+/* ============================================================
+   QUALIFICATION HELPERS
+   ============================================================ */
+function sortedQualifications(){
+  return Object.values(STATE.qualifications || {}).sort((a,b)=>(a.order||0)-(b.order||0));
+}
+function normalizeName(s){
+  return String(s==null?'':s).toLowerCase().replace(/[^a-z0-9]+/g,'');
+}
+/* Try to match an existing program "level" string to one of the qualifications */
+function guessQualificationId(level){
+  if(!level) return '';
+  const target = normalizeName(level);
+  if(!target) return '';
+  const qs = sortedQualifications();
+  // 1) exact name match
+  let hit = qs.find(q=>normalizeName(q.name) === target);
+  if(hit) return hit.id;
+  // 2) partial match, prefer the longest name so "Advanced Certificate" beats "Certificate"
+  const partials = qs
+    .filter(q=>{
+      const n = normalizeName(q.name);
+      return n && (n.includes(target) || target.includes(n));
+    })
+    .sort((a,b)=> (b.name||'').length - (a.name||'').length);
+  return partials.length ? partials[0].id : '';
+}
+function countProgramsForQualification(qid){
+  let n = 0;
+  Object.values(STATE.colleges || {}).forEach(c=>{
+    Object.values((c && c.programs) || {}).forEach(p=>{
+      if(p && p.qualificationId === qid) n++;
+    });
+  });
+  return n;
+}
+function countUnassignedPrograms(){
+  let n = 0;
+  Object.values(STATE.colleges || {}).forEach(c=>{
+    Object.values((c && c.programs) || {}).forEach(p=>{
+      if(!p) return;
+      if(!p.qualificationId || !STATE.qualifications[p.qualificationId]) n++;
+    });
+  });
+  return n;
+}
+
 /* ---------- LOAD ---------- */
 async function loadSetup(){
   const snap = await get(SETUP_REF);
@@ -597,22 +736,39 @@ async function loadSetup(){
   data.lecturer.fields  = data.lecturer.fields  || {};
   data.lecturer.hierarchy=data.lecturer.hierarchy||{};
 
+  /* ---- 1) QUALIFICATIONS first (needed to migrate programs) ---- */
+  if(!data.qualifications || typeof data.qualifications !== 'object' || Object.keys(data.qualifications).length === 0){
+    data.qualifications = clone(DEFAULT_QUALIFICATIONS);
+  }
+  let qOrder = 1;
+  Object.values(data.qualifications).forEach(q=>{
+    if(!q) return;
+    if(!q.id) q.id = uid();
+    if(!q.order) q.order = qOrder++;
+    if(q.enabled === undefined) q.enabled = true;
+  });
+  STATE.qualifications = data.qualifications;
+
+  /* ---- 2) Fields + hierarchies ---- */
   if(Object.keys(data.student.fields).length === 0){
-    data.student.fields   = { ...DEFAULT_STUDENT_FIELDS };
-    data.student.hierarchy= { ...DEFAULT_STUDENT_HIERARCHY };
+    data.student.fields   = clone(DEFAULT_STUDENT_FIELDS);
+    data.student.hierarchy= clone(DEFAULT_STUDENT_HIERARCHY);
   }
   if(Object.keys(data.lecturer.fields).length === 0){
-    data.lecturer.fields   = { ...DEFAULT_LECTURER_FIELDS };
-    data.lecturer.hierarchy= { ...DEFAULT_LECTURER_HIERARCHY };
+    data.lecturer.fields   = clone(DEFAULT_LECTURER_FIELDS);
+    data.lecturer.hierarchy= clone(DEFAULT_LECTURER_HIERARCHY);
   }
   for(const k of Object.keys(DEFAULT_STUDENT_HIERARCHY)){
-    if(!data.student.hierarchy[k]) data.student.hierarchy[k] = { ...DEFAULT_STUDENT_HIERARCHY[k] };
+    if(!data.student.hierarchy[k]) data.student.hierarchy[k] = clone(DEFAULT_STUDENT_HIERARCHY[k]);
   }
   for(const k of Object.keys(DEFAULT_LECTURER_HIERARCHY)){
-    if(!data.lecturer.hierarchy[k]) data.lecturer.hierarchy[k] = { ...DEFAULT_LECTURER_HIERARCHY[k] };
+    if(!data.lecturer.hierarchy[k]) data.lecturer.hierarchy[k] = clone(DEFAULT_LECTURER_HIERARCHY[k]);
   }
 
-  // Migrate colleges / programs from any previous format
+  /* ---- 3) Inject the "Qualification" selector into the student hierarchy ---- */
+  ensureStudentQualificationHierarchy(data.student.hierarchy);
+
+  /* ---- 4) Migrate colleges / programs ---- */
   if(data.colleges){
     let cOrder = 1;
     Object.values(data.colleges).forEach(c=>{
@@ -636,6 +792,20 @@ async function loadSetup(){
   renderStudentFields();
   renderLecturerFields();
   renderStructure();
+}
+
+/* Put a "Qualification" selector right before "Program" (one-time migration) */
+function ensureStudentQualificationHierarchy(h){
+  if(!h) return;
+  if(h.qualification && h.qualification.id) return;
+  const qItem = { id:'qualification', label:'Qualification', enabled:true, required:true, order:0 };
+  const items = Object.values(h).filter(Boolean).sort((a,b)=>(a.order||0)-(b.order||0));
+  const rest  = items.filter(x=>x.id !== 'qualification');
+  let insertAt = rest.findIndex(x=>x.id === 'program');
+  if(insertAt === -1) insertAt = rest.length;
+  rest.splice(insertAt, 0, qItem);
+  rest.forEach((x,i)=>{ x.order = 30 + i; });
+  h.qualification = qItem;
 }
 
 function migrateProgram(p){
@@ -677,6 +847,13 @@ function migrateProgram(p){
   }
 
   if(!p.defaultMaxStudents) p.defaultMaxStudents = 40;
+
+  /* ---- NEW: attach every existing program to a qualification ----
+     If it has none yet, try to match its "level" against the qualifications list. */
+  if(!p.qualificationId || !STATE.qualifications[p.qualificationId]){
+    const guessed = guessQualificationId(p.level);
+    p.qualificationId = guessed || '';
+  }
 
   // Categories (migrate from old classes if present)
   if(!Array.isArray(p.categories)){
@@ -724,6 +901,7 @@ async function saveAllToFirebase(){
     await set(SETUP_REF, {
       student:  STATE.student,
       lecturer: STATE.lecturer,
+      qualifications: STATE.qualifications,
       colleges: STATE.colleges
     });
     btn.innerHTML = '<i class="fas fa-check"></i> Saved!';
@@ -753,7 +931,7 @@ document.querySelectorAll('.tab').forEach(t=>{
 });
 
 /* ============================================================
-   FIELDS (STUDENT + LECTURER)  — unchanged
+   FIELDS (STUDENT + LECTURER)
    ============================================================ */
 function renderStudentFields(){ renderFieldList('student'); }
 function renderLecturerFields(){ renderFieldList('lecturer'); }
@@ -810,7 +988,7 @@ function renderFieldList(role){
           <span class="badge">SELECT</span>
           ${h.required?'<span class="badge required">REQUIRED</span>':''}
         </div>
-        <div class="field-meta">id: <code>${escapeHtml(h.id)}</code>${h.options?' · '+h.options.join(', '):''}</div>
+        <div class="field-meta">id: <code>${escapeHtml(h.id)}</code>${h.options?' · '+h.options.join(', '):''}${h.id==='qualification'?' · options come from the Qualifications list':''}</div>
       </div>
       <div class="field-actions">
         <div class="toggle ${h.enabled?'active':''}" onclick="toggleHierarchy('${role}','${h.id}')" title="Toggle visible"></div>
@@ -935,10 +1113,157 @@ document.getElementById('fieldForm').addEventListener('submit',(e)=>{
 });
 
 /* ============================================================
-   STRUCTURE (COLLEGES → PROGRAMS → CATEGORIES + INTAKES)
+   QUALIFICATIONS (CRUD)
    ============================================================ */
+function renderQualifications(){
+  const container = document.getElementById('qualificationsList');
+  if(!container) return;
+  const quals = sortedQualifications();
 
+  if(quals.length === 0){
+    container.innerHTML = '<div class="empty-state"><i class="fas fa-certificate"></i>No qualifications yet. Add one (e.g. Diploma) so students can pick it.</div>';
+    return;
+  }
+
+  container.innerHTML = quals.map((q, idx)=>{
+    const programCount = countProgramsForQualification(q.id);
+    return `
+      <div class="item-row ${q.enabled?'':'disabled'}">
+        <div class="item-main">
+          <div class="item-title">
+            ${escapeHtml(q.name)}
+            ${q.enabled?'':'<span class="badge">HIDDEN</span>'}
+          </div>
+          <div class="item-sub">
+            ${programCount} program${programCount===1?'':'s'} · key: <code>${escapeHtml(q.id)}</code>
+          </div>
+        </div>
+        <div class="item-actions">
+          <button class="mini-btn reorder ${idx===0?'disabled':''}" onclick="moveQualification('${q.id}',-1)" title="Move up"><i class="fas fa-arrow-up"></i></button>
+          <button class="mini-btn reorder ${idx===quals.length-1?'disabled':''}" onclick="moveQualification('${q.id}',1)" title="Move down"><i class="fas fa-arrow-down"></i></button>
+          <button class="mini-btn" onclick="toggleQualification('${q.id}')" title="Show / hide"><i class="fas fa-eye${q.enabled?'':'-slash'}"></i></button>
+          <button class="mini-btn" onclick="openQualificationModal('${q.id}')" title="Edit"><i class="fas fa-pen"></i></button>
+          <button class="mini-btn danger" onclick="deleteQualification('${q.id}')" title="Delete"><i class="fas fa-trash"></i></button>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  const unassigned = countUnassignedPrograms();
+  if(unassigned > 0){
+    container.innerHTML += `
+      <div class="warn-row">
+        <i class="fas fa-triangle-exclamation"></i>
+        <div>${unassigned} program${unassigned===1?'':'s'} in your colleges have <b>no qualification</b> yet. Open the program (pencil icon) and pick a qualification so students can find it.</div>
+      </div>
+    `;
+  }
+}
+window.renderQualifications = renderQualifications;
+
+window.openQualificationModal = (id=null)=>{
+  document.getElementById('qualificationEditId').value = id||'';
+  if(id){
+    const q = STATE.qualifications[id];
+    document.getElementById('qualificationModalTitle').textContent = 'Edit Qualification';
+    document.getElementById('qualificationName').value = q ? q.name : '';
+    document.getElementById('qualificationEnabled').checked = q ? !!q.enabled : true;
+  } else {
+    document.getElementById('qualificationModalTitle').textContent = 'Add Qualification';
+    document.getElementById('qualificationName').value = '';
+    document.getElementById('qualificationEnabled').checked = true;
+  }
+  openModal('qualificationModal');
+};
+
+window.toggleQualification = (qid)=>{
+  const q = STATE.qualifications[qid];
+  if(!q) return;
+  q.enabled = !q.enabled;
+  renderQualifications();
+  showToast(`Qualification ${q.enabled?'shown':'hidden'} (remember to Save)`,'info');
+};
+
+window.moveQualification = (qid, dir)=>{
+  const quals = sortedQualifications();
+  const idx = quals.findIndex(q=>q.id===qid);
+  if(idx === -1) return;
+  const target = idx + dir;
+  if(target < 0 || target >= quals.length) return;
+  const a = quals[idx];
+  const b = quals[target];
+  const tmp = a.order;
+  a.order = b.order;
+  b.order = tmp;
+  renderQualifications();
+  showToast('Qualification order updated (remember to Save)', 'info');
+};
+
+window.deleteQualification = (qid)=>{
+  const q = STATE.qualifications[qid];
+  if(!q) return;
+  const used = countProgramsForQualification(qid);
+  const msg = used > 0
+    ? `"${q.name}" is used by ${used} program(s).\nThey will become unassigned. Delete anyway?`
+    : `Delete qualification "${q.name}"?`;
+  if(!confirm(msg)) return;
+
+  delete STATE.qualifications[qid];
+  // Unassign programs that pointed to this qualification
+  Object.values(STATE.colleges || {}).forEach(c=>{
+    Object.values((c && c.programs) || {}).forEach(p=>{
+      if(p && p.qualificationId === qid) p.qualificationId = '';
+    });
+  });
+  renderQualifications();
+  renderStructure();
+  showToast('Qualification deleted (remember to Save)','info');
+};
+
+document.getElementById('qualificationForm').addEventListener('submit',(e)=>{
+  e.preventDefault();
+  const id   = document.getElementById('qualificationEditId').value;
+  const name = document.getElementById('qualificationName').value.trim();
+  const enabled = document.getElementById('qualificationEnabled').checked;
+  if(!name){ showToast('Qualification name required','error'); return; }
+
+  // Prevent duplicates (case-insensitive)
+  const dup = sortedQualifications().find(q =>
+    q.id !== id && normalizeName(q.name) === normalizeName(name)
+  );
+  if(dup){ showToast('A qualification with this name already exists.','error'); return; }
+
+  if(id){
+    const q = STATE.qualifications[id];
+    if(!q) return;
+    const oldName = q.name;
+    q.name = name;
+    q.enabled = enabled;
+    // Keep program "level" in sync if it was the old qualification name
+    Object.values(STATE.colleges || {}).forEach(c=>{
+      Object.values((c && c.programs) || {}).forEach(p=>{
+        if(p && p.qualificationId === id && normalizeName(p.level) === normalizeName(oldName)){
+          p.level = name;
+        }
+      });
+    });
+  } else {
+    const nid = 'q_' + uid();
+    const maxOrder = Math.max(0, ...sortedQualifications().map(q=>q.order||0));
+    STATE.qualifications[nid] = { id:nid, name, order:maxOrder+1, enabled };
+  }
+  closeModal('qualificationModal');
+  renderQualifications();
+  renderStructure();
+  showToast('Qualification saved (remember to Save!)','success');
+});
+
+/* ============================================================
+   STRUCTURE (QUALIFICATIONS → COLLEGES → PROGRAMS → CATEGORIES + INTAKES)
+   ============================================================ */
 function renderStructure(){
+  renderQualifications();
+
   const container = document.getElementById('collegesList');
   const colleges = Object.entries(STATE.colleges || {})
     .sort((a,b)=> (a[1].order||0) - (b[1].order||0));
@@ -1010,11 +1335,17 @@ function renderProgram(cid, pid, p, idx, total){
   const cats = (p.categories||[]).slice().sort((a,b)=>(a.letter||'').localeCompare(b.letter||''));
   const hasAnyDates = Object.keys(p.termDates?.FULL_TIME||{}).length > 0 || Object.keys(p.termDates?.ODFL||{}).length > 0;
 
+  const qual = p.qualificationId ? STATE.qualifications[p.qualificationId] : null;
+  const qualBadge = qual
+    ? `<span class="qual-pill"><i class="fas fa-certificate"></i> ${escapeHtml(qual.name)}</span>`
+    : `<span class="qual-pill unassigned"><i class="fas fa-triangle-exclamation"></i> No qualification</span>`;
+
   return `
     <div class="program-card">
       <div class="program-header" onclick="toggleProgramBody('${pid}')">
         <div class="program-title">
           ${escapeHtml(p.name)}
+          ${qualBadge}
           ${p.code?`<span class="code-pill">${escapeHtml(p.code)}</span>`:''}
         </div>
         <div style="display:flex;gap:4px;flex-wrap:wrap;" onclick="event.stopPropagation()">
@@ -1028,6 +1359,7 @@ function renderProgram(cid, pid, p, idx, total){
 
         <!-- STATS -->
         <div class="program-stats">
+          <span><i class="fas fa-certificate"></i> ${qual ? escapeHtml(qual.name) : 'Unassigned'}</span>
           <span><i class="fas fa-graduation-cap"></i> ${escapeHtml(p.level||'—')}</span>
           <span><i class="fas fa-layer-group"></i> ${years} year${years>1?'s':''}</span>
           <span><i class="fas fa-book"></i> FT: ${ftArr.join('/')} · terms 1–${ftTotal}</span>
@@ -1152,6 +1484,29 @@ window.deleteCollege = (cid)=>{
 };
 
 /* ---------- PROGRAM CRUD ---------- */
+function populateQualificationSelect(selectedId){
+  const sel = document.getElementById('programQualification');
+  if(!sel) return;
+  const quals = sortedQualifications();
+  sel.innerHTML =
+    '<option value="">— Select qualification —</option>' +
+    quals.map(q=>`<option value="${q.id}" ${q.id===selectedId?'selected':''}>${escapeHtml(q.name)}${q.enabled?'':' (hidden)'}</option>`).join('');
+}
+window.populateQualificationSelect = populateQualificationSelect;
+
+window.syncLevelFromQualification = ()=>{
+  const qid = document.getElementById('programQualification').value;
+  const levelEl = document.getElementById('programLevel');
+  if(!levelEl) return;
+  if(!qid) return;
+  const q = STATE.qualifications[qid];
+  if(!q) return;
+  // Only auto-fill if the level box is empty, so custom text isn't destroyed
+  if(!levelEl.value.trim()){
+    levelEl.value = q.name;
+  }
+};
+
 window.openProgramModal = (cid, pid=null)=>{
   document.getElementById('programCollegeId').value = cid;
   document.getElementById('programEditId').value = pid||'';
@@ -1164,6 +1519,12 @@ window.openProgramModal = (cid, pid=null)=>{
     document.getElementById('programLevel').value = p.level||'';
     document.getElementById('programYears').value = String(p.years||3);
     document.getElementById('programDefaultMax').value = p.defaultMaxStudents || 40;
+
+    // Preselect the qualification (fall back to guessing from the level text)
+    let qid = p.qualificationId && STATE.qualifications[p.qualificationId] ? p.qualificationId : '';
+    if(!qid) qid = guessQualificationId(p.level);
+    populateQualificationSelect(qid);
+
     renderProgramYearTerms({
       ft: p.termsPerYear?.FULL_TIME || [3,3,3],
       od: p.termsPerYear?.ODFL || [4,4,3]
@@ -1172,9 +1533,10 @@ window.openProgramModal = (cid, pid=null)=>{
     document.getElementById('programModalTitle').textContent = 'Add Program';
     document.getElementById('programName').value = '';
     document.getElementById('programCode').value = '';
-    document.getElementById('programLevel').value = 'Diploma';
+    document.getElementById('programLevel').value = '';
     document.getElementById('programYears').value = '3';
     document.getElementById('programDefaultMax').value = 40;
+    populateQualificationSelect('');
     renderProgramYearTerms();
   }
   openModal('programModal');
@@ -1229,11 +1591,18 @@ document.getElementById('programForm').addEventListener('submit',(e)=>{
   const pid = document.getElementById('programEditId').value;
   const name = document.getElementById('programName').value.trim();
   const code = document.getElementById('programCode').value.trim().toUpperCase();
-  const level = document.getElementById('programLevel').value.trim() || 'Diploma';
+  const qualificationId = document.getElementById('programQualification').value;
+  let level = document.getElementById('programLevel').value.trim();
   const years = parseInt(document.getElementById('programYears').value) || 3;
   const defaultMax = parseInt(document.getElementById('programDefaultMax').value) || 40;
 
   if(!name){showToast('Program name required','error');return}
+
+  if(!qualificationId || !STATE.qualifications[qualificationId]){
+    showToast('Please choose the qualification this program belongs to.','error');
+    return;
+  }
+  if(!level) level = STATE.qualifications[qualificationId].name;
 
   const ftArr = [], odArr = [];
   for(let i=1;i<=years;i++){
@@ -1249,6 +1618,7 @@ document.getElementById('programForm').addEventListener('submit',(e)=>{
     const p = STATE.colleges[cid].programs[pid];
     p.name = name;
     p.code = code;
+    p.qualificationId = qualificationId;
     p.level = level;
     p.years = years;
     p.defaultMaxStudents = defaultMax;
@@ -1270,7 +1640,7 @@ document.getElementById('programForm').addEventListener('submit',(e)=>{
     const nid = uid();
     const maxOrder = Math.max(0, ...Object.values(STATE.colleges[cid].programs||{}).map(p=>p.order||0));
     STATE.colleges[cid].programs[nid] = {
-      id: nid, name, code, level, years,
+      id: nid, name, code, qualificationId, level, years,
       defaultMaxStudents: defaultMax,
       order: maxOrder+1,
       termsPerYear: { FULL_TIME: ftArr, ODFL: odArr },
@@ -1298,7 +1668,10 @@ window.openCategoryModal = (cid, pid, editLetter=null)=>{
   document.getElementById('catProgramId').value = pid;
   document.getElementById('catEditLetter').value = editLetter || '';
   document.getElementById('catCode').value = (p.code || '').toUpperCase() || '(no code set)';
-  document.getElementById('catLevel').value = p.level || '—';
+  const qual = p.qualificationId ? STATE.qualifications[p.qualificationId] : null;
+  document.getElementById('catLevel').value = qual
+    ? (p.level ? p.level + ' · ' + qual.name : qual.name)
+    : (p.level || '—');
 
   // Populate single-letter dropdown
   const sel = document.getElementById('catSingleLetter');
@@ -1415,11 +1788,12 @@ window.openTermDatesModal = (cid, pid)=>{
   const ftArr = p.termsPerYear?.FULL_TIME || [3,3,3];
   const odArr = p.termsPerYear?.ODFL || [4,4,3];
   const td = p.termDates || { FULL_TIME:{}, ODFL:{} };
+  const qual = p.qualificationId ? STATE.qualifications[p.qualificationId] : null;
 
   // Program info header
   document.getElementById('tdProgramInfo').innerHTML = `
     <h4>${escapeHtml(p.name)} ${p.code?`<span class="code-pill" style="margin-left:6px">${escapeHtml(p.code)}</span>`:''}</h4>
-    <p>${escapeHtml(p.level||'—')} · ${years} year${years>1?'s':''}</p>
+    <p>${qual?escapeHtml(qual.name)+' · ':''}${escapeHtml(p.level||'—')} · ${years} year${years>1?'s':''}</p>
     <div class="td-hint"><i class="fas fa-info-circle"></i> Set the exact start and end date &amp; time (to the second) for each term. Terms are numbered cumulatively across years (Year&nbsp;2 continues where Year&nbsp;1 left off).</div>
   `;
 
