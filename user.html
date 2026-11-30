@@ -11271,6 +11271,13 @@ let currentPaymentSettings = {
 
 let activePromotions = [];
 
+function applyPromoToPaymentPage() {
+    const payPage = document.getElementById('paymentPage');
+    if (payPage && payPage.classList.contains('active-page') && selectedCourse) {
+        updatePromoCodeSection(selectedCourse, selectedItemType);
+    }
+}
+
 function loadPromotions() {
     return new Promise((resolve) => {
         onValue(ref(db, 'promotions'), (snap) => {
@@ -11283,44 +11290,70 @@ function loadPromotions() {
                     if (p.startDate && now < p.startDate) return false;
                     if (p.endDate   && now > p.endDate)   return false;
                     if (p.maxUsers > 0 && (p.usageCount || 0) >= p.maxUsers) return false;
+                    if (promoIsOncePerStudent(p) && p.usedBy && currentUser && p.usedBy[currentUser.uid]) return false;
                     return true;
                 });
                         renderPromoBanner();
             scheduleAutoEnrollCheck();  
             applyPromoToPaymentPage();
 
-            // If the student is already on the payment page, refresh the promo box
-            const payPage = document.getElementById('paymentPage');
-            if (payPage && payPage.classList.contains('active-page') && selectedCourse) {
-                updatePromoCodeSection(selectedCourse, selectedItemType);
-            }
-
             resolve();
         });
     });
 }
 
+function promoHasBeenUsedByStudent(p) {
+    return !!(currentUser && p && p.usedBy && p.usedBy[currentUser.uid]);
+}
+
+function promoIsOncePerStudent(p) {
+    // Older promotions without this setting default to the safer one-use rule.
+    return p?.usageLimitPerUser !== false && p?.usageLimitPerUser !== 'multiple';
+}
+
 function isPromoForCurrentUser(p) {
-    if (!currentUser) return false;
-    if (p.targetType === 'all') return true;
-    if (p.targetType === 'selected') return (p.targetUserIds || []).includes(currentUser.uid);
-    if (p.targetType === 'register') {
-        return (p.targetRegisterIds || []).some(rid => userRegisterIds.has(rid));
+    if (!currentUser || !p) return false;
+    const scope = p.targetScopeType || p.targetType || 'all';
+    const custom = userData?.customFields || {};
+    const qualificationId = custom.qualificationId || studentQualificationContextCache?.qualificationId || '';
+    const programId = custom.programId || studentQualificationContextCache?.programId || '';
+
+    if (p.targetType === 'selected' || scope === 'students') {
+        if (!(p.targetUserIds || []).includes(currentUser.uid)) return false;
+    } else if (p.targetType === 'register' || scope === 'register') {
+        if (!(p.targetRegisterIds || []).some(rid => userRegisterIds.has(rid)) &&
+            !userRegisterIds.has(p.targetScopeId || '')) return false;
+    } else if (scope === 'qualification') {
+        const wanted = p.targetQualification || p.targetScopeId || '';
+        if (!wanted || String(wanted) !== String(qualificationId) &&
+            String(wanted).toLowerCase() !== String(studentQualificationContextCache?.qualificationName || '').toLowerCase()) return false;
+    } else if (scope === 'program') {
+        const wanted = p.targetProgramId || p.targetScopeId || '';
+        if (!wanted || String(wanted) !== String(programId)) return false;
+    } else if (scope === 'all' || p.targetType === 'all' || !scope) {
+        // Promotion is available to all students.
+    } else if (scope === 'course' || scope === 'subfolder') {
+        // Item targeting is checked in promoAppliesToItem(), not against the student.
+    } else if (p.targetType !== 'all') {
+        return false;
     }
-    return false;
+
+    if (promoIsOncePerStudent(p) && promoHasBeenUsedByStudent(p)) return false;
+    return true;
 }
 
 function promoAppliesToItem(p, item, itemType) {
     if (!item) return false;
+    const targetScope = p.targetScopeType || '';
+    const targetCourse = p.targetCourseId || (targetScope === 'course' ? p.targetScopeId : '') || '';
+    const targetSubfolder = p.targetSubfolderId || (targetScope === 'subfolder' ? p.targetScopeId : '') || '';
 
-    // All / bucket-level
-    if (p.applicableTo === 'courses'           && itemType !== 'course')    return false;
-    if (p.applicableTo === 'subfolders'        && itemType !== 'subfolder') return false;
-
-    // NEW: specific item
-    if (p.applicableTo === 'specific-course'   && item.id !== p.applicableCourseId)    return false;
-    if (p.applicableTo === 'specific-subfolder'&& item.id !== p.applicableSubfolderId) return false;
-
+    if (p.applicableTo === 'courses' && itemType !== 'course') return false;
+    if (p.applicableTo === 'subfolders' && itemType !== 'subfolder') return false;
+    if (p.applicableTo === 'specific-course' && item.id !== p.applicableCourseId) return false;
+    if (p.applicableTo === 'specific-subfolder' && item.id !== p.applicableSubfolderId) return false;
+    if (targetCourse && (itemType !== 'course' || item.id !== targetCourse)) return false;
+    if (targetSubfolder && (itemType !== 'subfolder' || item.id !== targetSubfolder)) return false;
     return true;
 }
 
@@ -11334,8 +11367,10 @@ function computePromoDiscount(p, originalPrice) {
 }
 
 function getBestPromoForItem(item, itemType) {
+    // Promotions are now deliberately applied by the student from the checkout offer card.
+    // Keep this helper for legacy callers, but never silently consume a code or one-time offer.
     const candidates = activePromotions
-        .filter(p => isPromoForCurrentUser(p) && promoAppliesToItem(p, item, itemType));
+        .filter(p => p.autoApply === true && !p.promoCode && isPromoForCurrentUser(p) && promoAppliesToItem(p, item, itemType));
     if (candidates.length === 0) return null;
 
     // Pick the one with the largest discount
@@ -15264,9 +15299,14 @@ function generateReceiptHTML(tx) {
                 <span class="label">Received with thanks from</span>
                 <span class="value">${escapeHtml(userFullName)}</span>
             </div>
+            ${Number(tx.originalAmount || amount) > Number(amount) || Number(tx.promoDiscount || 0) > 0 ? `
+                <div class="receipt-row"><span class="label">Original Price</span><span class="value">ZMW ${Number(tx.originalAmount || amount).toFixed(2)}</span></div>
+                <div class="receipt-row"><span class="label">Promotion</span><span class="value">${escapeHtml(tx.promoName || 'Promotion applied')}${tx.promoCode ? ` · ${escapeHtml(tx.promoCode)}` : ''}</span></div>
+                <div class="receipt-row"><span class="label">Discount</span><span class="value" style="color:#2e9d61;">− ZMW ${Number(tx.promoDiscount || 0).toFixed(2)}</span></div>
+            ` : ''}
             <div class="receipt-row">
-                <span class="label">Amount</span>
-                <span class="value amount">ZMW ${amount.toFixed(2)}</span>
+                <span class="label">${Number(tx.promoDiscount || 0) > 0 ? 'Amount Paid' : 'Amount'}</span>
+                <span class="value amount">ZMW ${Number(amount).toFixed(2)}</span>
             </div>
             <div class="receipt-row">
                 <span class="label">In word</span>
@@ -15421,14 +15461,76 @@ function renderAllCourses() {
     renderStudentHome();
 }
 
+// =====================================================================
+// STUDENT QUALIFICATION ACCESS FILTER
+// A student sees only catalogue programmes linked to the qualification
+// selected on their own registration record.
+// =====================================================================
+let studentRegistrationSetupCache = null;
+let studentRegistrationSetupPromise = null;
+let studentQualificationContextCache = null;
+
+async function getStudentQualificationContext(forceRefresh = false) {
+    if (studentQualificationContextCache && !forceRefresh) return studentQualificationContextCache;
+    if (!studentRegistrationSetupCache || forceRefresh) {
+        if (!studentRegistrationSetupPromise || forceRefresh) {
+            studentRegistrationSetupPromise = get(ref(db, 'system/registrationSetup'))
+                .then(snap => { studentRegistrationSetupCache = snap.val() || {}; return studentRegistrationSetupCache; })
+                .catch(err => { console.warn('[UTOM] Could not load registration setup for programme filtering:', err); return studentRegistrationSetupCache || {}; });
+        }
+        await studentRegistrationSetupPromise;
+    }
+    const setup = studentRegistrationSetupCache || {};
+    const custom = userData?.customFields || {};
+    const collegeId = custom.collegeId || userData?.collegeId || '';
+    const programId = custom.programId || userData?.programId || '';
+    const college = (setup.colleges || {})[collegeId] || null;
+    const selectedProgram = college && college.programs ? college.programs[programId] : null;
+    const qualifications = setup.qualifications || {};
+    const rawQualification = custom.qualificationName || custom.qualification || custom.qualificationTitle || userData?.qualification || '';
+    const rawQualificationName = typeof rawQualification === 'object'
+        ? (rawQualification.name || rawQualification.title || rawQualification.label || '') : String(rawQualification || '');
+    let qualificationId = custom.qualificationId || userData?.qualificationId ||
+        (selectedProgram && selectedProgram.qualificationId) || '';
+    if (!qualificationId && rawQualificationName) {
+        const matched = Object.entries(qualifications).find(([id, value]) =>
+            String(value?.name || value?.title || value?.label || value || '').trim().toLowerCase() === rawQualificationName.trim().toLowerCase());
+        if (matched) qualificationId = matched[0];
+    }
+    const qualificationRecord = qualifications[qualificationId] || null;
+    const qualificationName = rawQualificationName ||
+        (qualificationRecord && (qualificationRecord.name || qualificationRecord.title || qualificationRecord.label)) || '';
+    studentQualificationContextCache = { qualificationId, qualificationName, collegeId, programId };
+    if (typeof renderPromoBanner === 'function' && activePromotions?.length) renderPromoBanner();
+    return studentQualificationContextCache;
+}
+
+function filterProgramsForStudent(programs) {
+    const context = studentQualificationContextCache || {};
+    const qid = String(context.qualificationId || '').trim();
+    const qname = String(context.qualificationName || '').trim().toLowerCase();
+    if (!qid && !qname) return [];
+    return (programs || []).filter(program => {
+        const programQid = String(program.qualificationId || program.qualification || '').trim();
+        const programQname = String(program.qualificationName || program.qualificationTitle || '').trim().toLowerCase();
+        if (qid && programQid && programQid === qid) return true;
+        if (qname && programQname && programQname === qname) return true;
+        // If the catalogue stores only the qualification's display name in
+        // its qualification field, compare that value without exposing other levels.
+        return !!(qname && programQid && programQid.toLowerCase() === qname);
+    });
+}
+
 let currentProgramFilter = 'free';       // 'free' | 'paid'
 let _lastProgramCarouselSignature = '';
 let _carouselInitialized = false;
 
-function renderStudentHome() {
+async function renderStudentHome() {
+    await getStudentQualificationContext();
     const searchTerm = (currentSearch || '').toLowerCase();
 
-    const filteredPrograms = allPrograms
+    const qualificationPrograms = filterProgramsForStudent(allPrograms);
+    const filteredPrograms = qualificationPrograms
         .filter(p => !searchTerm || (p.name || '').toLowerCase().includes(searchTerm))
         .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
 
@@ -15571,7 +15673,7 @@ function renderFilteredPrograms(programs) {
         container.innerHTML = `
             <div style="text-align:center;padding:36px 16px;color:var(--text-secondary);font-size:0.85rem;">
                 <i class="fas fa-${isFree ? 'gift' : 'crown'}" style="font-size:2.2rem;opacity:0.25;display:block;margin-bottom:10px;color:var(--gold);"></i>
-                No ${isFree ? 'free' : 'paid'} programs available yet.
+                ${studentQualificationContextCache?.qualificationName ? `No ${isFree ? 'free' : 'paid'} programs are available under ${escapeHtml(studentQualificationContextCache.qualificationName)} yet.` : 'Your qualification is not linked to your student profile. Please contact the administrator to update your registration details.'}
             </div>`;
         return;
     }
@@ -17294,86 +17396,104 @@ container.innerHTML = offlineSorted.map(v => `
 // ===== PROMO CODE SECTION VISIBILITY + SCOPE INFO ================
 // =================================================================
 function updatePromoCodeSection(item, itemType) {
-    const section  = document.getElementById('promoCodeSection');
-    const scopeEl  = document.getElementById('promoScopeInfo');
+    const section = document.getElementById('promoCodeSection');
+    const scopeEl = document.getElementById('promoScopeInfo');
     const inputRow = document.getElementById('promoCodeInputRow');
-    const inputEl  = document.getElementById('promoCodeInput');
+    const inputEl = document.getElementById('promoCodeInput');
     if (!section || !scopeEl || !inputRow) return;
-
-    // Always reset the input value when the page is (re)opened
     if (inputEl) inputEl.value = '';
 
-    // Promotions only apply to courses & subfolders
-    if (!item || (itemType !== 'course' && itemType !== 'subfolder')) {
+    window._activeAppliedPromoId = null;
+    window._activePromoDiscount = 0;
+    window._activePromoName = '';
+    window._activePromoCode = '';
+
+    if (!item || !['course', 'subfolder'].includes(itemType)) {
         section.style.display = 'none';
         return;
     }
 
-    // Find every active promo that (a) targets this user and (b) applies to this item
     const applicable = (activePromotions || []).filter(p =>
         isPromoForCurrentUser(p) && promoAppliesToItem(p, item, itemType)
     );
-
-    if (applicable.length === 0) {
+    if (!applicable.length) {
         section.style.display = 'none';
         return;
     }
 
-    // Build one line per applicable promo showing its scope
-    const scopeLines = applicable.map(p => {
-        let scopeLabel = '';
-        if (p.applicableTo === 'all') {
-            scopeLabel = 'All courses & subfolders';
-        } else if (p.applicableTo === 'courses') {
-            scopeLabel = 'All courses';
-        } else if (p.applicableTo === 'subfolders') {
-            scopeLabel = 'All subfolders';
-        } else if (p.applicableTo === 'specific-course') {
-            const c = allCourses.find(x => x.id === p.applicableCourseId);
-            scopeLabel = `Course: ${c ? c.name : '(deleted)'}`;
-        } else if (p.applicableTo === 'specific-subfolder') {
-            const sf = allSubfolders.find(x => x.id === p.applicableSubfolderId);
-            if (sf) {
-                const parent = allCourses.find(c => c.id === sf.courseId);
-                scopeLabel = `Subfolder: ${parent ? parent.name + ' › ' : ''}${sf.name}`;
-            } else {
-                scopeLabel = 'Subfolder: (deleted)';
-            }
-        } else {
-            scopeLabel = 'N/A';
-        }
-
-        const discount = p.type === 'free'
-            ? 'FREE ACCESS'
-            : (p.discountType === 'percentage'
-                ? `${p.discountValue}% OFF`
-                : `ZMW ${p.discountValue} OFF`);
-
-        const codeHint = (p.promoCode && p.promoCode.trim() !== '')
-            ? `Use code: <strong style="background:rgba(245,176,66,0.18);padding:1px 8px;border-radius:20px;">${escapeHtml(p.promoCode)}</strong>`
-            : '<em style="color:var(--green);">Auto-applied at checkout</em>';
-
-        return `<div style="display:flex;align-items:flex-start;gap:6px;font-size:11px;line-height:1.55;color:var(--text);margin-top:4px;">
-            <span style="color:var(--gold-dark);flex-shrink:0;">•</span>
-            <span><strong>${escapeHtml(p.name)}</strong> — ${escapeHtml(discount)} on <em style="color:var(--gold-dark);">${escapeHtml(scopeLabel)}</em><br>${codeHint}</span>
+    const cards = applicable.map(p => {
+        const discountText = p.type === 'free' ? 'FREE ACCESS' :
+            (p.discountType === 'percentage' ? `${Number(p.discountValue || 0)}% OFF` : `ZMW ${Number(p.discountValue || 0).toFixed(2)} OFF`);
+        const codeText = p.promoCode ? `<span style="font-size:11px;color:var(--text-secondary);">Code: <strong>${escapeHtml(p.promoCode)}</strong></span>` :
+            '<span style="font-size:11px;color:var(--green);">No code required</span>';
+        const onceText = promoIsOncePerStudent(p) ? 'One-time use per student' : 'Multiple uses allowed';
+        return `<div class="student-promo-offer" data-promo-id="${escapeHtml(p.id)}" style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px;margin-top:8px;border:1px solid rgba(245,176,66,.35);border-radius:14px;background:var(--card-bg);box-shadow:var(--shadow-sm);">
+            <div style="min-width:0;flex:1;">
+                <div style="font-size:13px;font-weight:800;color:var(--text);">${escapeHtml(p.name || 'Student promotion')}</div>
+                <div style="font-size:15px;font-weight:900;color:var(--gold-dark);margin:2px 0;">${escapeHtml(discountText)}</div>
+                ${codeText}<div style="font-size:10px;color:var(--text-secondary);margin-top:3px;">${onceText}</div>
+            </div>
+            <button type="button" class="student-apply-promo-btn" data-promo-id="${escapeHtml(p.id)}" style="flex-shrink:0;border:0;border-radius:30px;padding:9px 16px;background:linear-gradient(135deg,var(--gold),var(--orange));color:#fff;font-size:12px;font-weight:800;cursor:pointer;">Apply</button>
         </div>`;
     }).join('');
 
-    scopeEl.innerHTML = `
-        <div style="background:linear-gradient(135deg,rgba(245,176,66,0.10),rgba(255,107,0,0.05));
-                    padding:10px 12px;border-radius:12px;border-left:3px solid var(--gold);">
-            <div style="font-weight:800;color:var(--gold-dark);font-size:11.5px;
-                        display:flex;align-items:center;gap:6px;letter-spacing:0.2px;">
-                <i class="fas fa-tags"></i> Promotions available for you
-            </div>
-            ${scopeLines}
-        </div>`;
-
-    // Show the input row only if at least one promo actually has a code to enter
-    const hasCodeBased = applicable.some(p => p.promoCode && p.promoCode.trim() !== '');
-    inputRow.style.display = hasCodeBased ? 'flex' : 'none';
-
+    scopeEl.innerHTML = `<div style="background:linear-gradient(135deg,rgba(245,176,66,.10),rgba(255,107,0,.04));padding:11px 12px;border-radius:14px;border-left:3px solid var(--gold);">
+        <div style="font-weight:900;color:var(--gold-dark);font-size:12px;margin-bottom:5px;"><i class="fas fa-tags"></i> Offers available for this item</div>
+        <div style="font-size:11px;color:var(--text-secondary);margin-bottom:5px;">Choose an offer below, or enter its code and press Apply. Only one promotion can be used per purchase.</div>
+        ${cards}</div>`;
+    inputRow.style.display = applicable.some(p => p.promoCode && p.promoCode.trim()) ? 'flex' : 'none';
     section.style.display = 'block';
+
+    scopeEl.querySelectorAll('.student-apply-promo-btn').forEach(btn => {
+        btn.addEventListener('click', () => applyStudentPromotion(btn.dataset.promoId));
+    });
+}
+
+async function applyStudentPromotion(promoId) {
+    if (!selectedCourse || !currentUser) return;
+    const promo = (activePromotions || []).find(p => p.id === promoId);
+    if (!promo) return addNotification('warning', 'This promotion is no longer available. Refresh and try again.');
+    if (!isPromoForCurrentUser(promo)) return addNotification('warning', 'This promotion is not available for your account or has already been used.');
+    if (!promoAppliesToItem(promo, selectedCourse, selectedItemType)) return addNotification('warning', 'This promotion does not apply to this item.');
+    // The offer card's Apply button is sufficient for a promotion already
+    // displayed to this eligible student. The separate code box is an
+    // alternative way to find and apply the same offer.
+    if (promo.maxUsers > 0 && Number(promo.usageCount || 0) >= Number(promo.maxUsers)) return addNotification('warning', 'This promotion has reached its total usage limit.');
+
+    const original = Number(document.getElementById('paymentAmountDisplay')?.dataset.originalPrice || selectedCourse.price || 0);
+    const discount = Math.min(original, Math.max(0, Number(computePromoDiscount(promo, original) || 0)));
+    const finalAmount = Math.max(0, original - discount);
+    window._activeAppliedPromoId = promo.id;
+    window._activePromoDiscount = discount;
+    window._activePromoName = promo.name || '';
+    window._activePromoCode = promo.promoCode || '';
+    document.getElementById('paymentAmountDisplay').innerText = `ZMW ${finalAmount.toFixed(2)}`;
+
+    const title = document.getElementById('paymentCourseTitle');
+    const old = document.getElementById('appliedPromoSummary');
+    if (old) old.remove();
+    title.insertAdjacentHTML('beforeend', `<div id="appliedPromoSummary" style="margin-top:8px;padding:10px 12px;background:rgba(46,204,113,.10);border:1px solid rgba(46,204,113,.25);border-radius:12px;font-size:12px;color:var(--text);">
+        <strong style="color:var(--green);"><i class="fas fa-check-circle"></i> ${escapeHtml(promo.name || 'Promotion')} applied</strong><br>
+        Original: <s>ZMW ${original.toFixed(2)}</s> · Discount: <strong style="color:var(--green);">− ZMW ${discount.toFixed(2)}</strong><br>
+        <strong>Amount to pay: ZMW ${finalAmount.toFixed(2)}</strong>
+    </div>`);
+
+    if (finalAmount <= 0 && original > 0) {
+        addNotification('success', 'Promotion covers the full price. Activating your free access…');
+        const done = await autoEnrollViaFreePromo(selectedCourse, selectedItemType, promo);
+        if (done) {
+            activePromotions = activePromotions.filter(p => p.id !== promo.id || !promoIsOncePerStudent(p));
+            renderPromoBanner();
+            showPage('home');
+            selectedCourse = null;
+            window._activeAppliedPromoId = null;
+            window._activePromoDiscount = 0;
+        } else {
+            addNotification('danger', 'We could not activate the free promotion. Please try again or contact support.');
+        }
+        return;
+    }
+    addNotification('success', `Promotion applied. You save ZMW ${discount.toFixed(2)}.`);
 }
 
 // =================================================================
@@ -17428,6 +17548,8 @@ async function autoEnrollViaFreePromo(item, itemType, promo) {
         originalAmount:  originalPrice,
         promoId:         promo.id,
         promoName:       promo.name || '',
+        promoCode:       promo.promoCode || '',
+        promoDiscount:   discount,
         autoEnrolled:    true,
         durationType:    item.durationType  || 'lifetime',
         durationValue:   item.durationValue || 0,
@@ -17570,32 +17692,11 @@ function openPaymentPage(item, itemType = 'course') {
         updatePaymentNumbersDisplay();
     });
 
-    // ---- apply promotion (if any) ----
-    const match = getBestPromoForItem(item, itemType);
-    const originalPrice = item.price || 0;
-    let finalPrice = originalPrice;
-
-    if (match) {
-        finalPrice = Math.max(0, originalPrice - match.discount);
-    }
-
-    // ✨ NEW: If a promo makes the price zero, auto-enroll immediately
-    if (finalPrice === 0 && originalPrice > 0 && match) {
-        addNotification('info', '🎁 Promo applied — enrolling you for FREE...');
-        autoEnrollViaFreePromo(item, itemType, match.promo).then(success => {
-            if (success) {
-                // Popup already shown by autoEnrollViaFreePromo; go home
-                showPage('home');
-            } else {
-                // Edge case (already enrolled, race condition) — fall back
-                _renderPaymentPageUI(item, itemType, match, originalPrice, finalPrice);
-                showPage('payment', { itemId: item.id, itemType });
-            }
-        });
-        return;
-    }
-
-    // ---- normal paid flow ----
+    // Promotions are shown as individual offers. Nothing is discounted until
+    // the student presses Apply or enters a valid promo code.
+    const originalPrice = Number(item.price || 0);
+    const match = null;
+    const finalPrice = originalPrice;
     _renderPaymentPageUI(item, itemType, match, originalPrice, finalPrice);
     showPage('payment', { itemId: item.id, itemType });
 }
@@ -17613,6 +17714,8 @@ function _renderPaymentPageUI(item, itemType, match, originalPrice, finalPrice) 
     } else {
         window._activeAppliedPromoId = null;
         window._activePromoDiscount = 0;
+        window._activePromoName = '';
+        window._activePromoCode = '';
     }
 
     document.getElementById('paymentCourseTitle').innerHTML =
@@ -17656,37 +17759,15 @@ function showPaymentRequiredPopup(assessment) {
     });
 }
 
-document.getElementById('applyPromoCodeBtn')?.addEventListener('click', () => {
-    const code = (document.getElementById('promoCodeInput').value || '').trim().toUpperCase();
+document.getElementById('applyPromoCodeBtn')?.addEventListener('click', async () => {
+    const code = (document.getElementById('promoCodeInput')?.value || '').trim().toUpperCase();
     if (!code) return addNotification('warning', 'Please enter a promo code.');
-    const promo = activePromotions.find(p => p.promoCode === code);
-    if (!promo) return addNotification('danger', 'Invalid or expired promo code.');
-    if (!selectedCourse) return;
-
-    // Check scope
-    if (!promoAppliesToItem(promo, selectedCourse, selectedItemType)) {
-        return addNotification('warning', 'This code does not apply to this item.');
-    }
-
-    // Check user targeting (a code-based promo can still be all/selected/register)
-    if (!isPromoForCurrentUser(promo)) {
-        return addNotification('warning', 'This promo is not available for your account.');
-    }
-
-    // Check max users
-    if (promo.maxUsers > 0 && (promo.usageCount || 0) >= promo.maxUsers) {
-        return addNotification('warning', 'This promo has reached its usage limit.');
-    }
-
-    const original = parseFloat(document.getElementById('paymentAmountDisplay').dataset.originalPrice) || 0;
-    const discount = computePromoDiscount(promo, original);
-    const final = Math.max(0, original - discount);
-
-    window._activeAppliedPromoId = promo.id;
-    window._activePromoDiscount = discount;
-
-    document.getElementById('paymentAmountDisplay').innerText = `ZMW ${final}`;
-    addNotification('success', `Promo applied! You save ZMW ${discount}.`);
+    const promo = (activePromotions || []).find(p => String(p.promoCode || '').trim().toUpperCase() === code);
+    if (!promo) return addNotification('danger', 'Invalid, expired, or already-used promo code.');
+    if (!selectedCourse) return addNotification('warning', 'Select an item before applying a promotion.');
+    if (!isPromoForCurrentUser(promo)) return addNotification('warning', 'This promo code is not available for your account or has already been used.');
+    if (!promoAppliesToItem(promo, selectedCourse, selectedItemType)) return addNotification('warning', 'This code is not valid for the selected item.');
+    await applyStudentPromotion(promo.id);
 });
 
 // =================================================================
@@ -17716,6 +17797,8 @@ document.getElementById('submitPaymentPageBtn').addEventListener('click', async 
             amount: finalAmount,
             originalAmount: originalPrice,
             promoId: appliedPromoId,
+            promoName: window._activePromoName || '',
+            promoCode: window._activePromoCode || '',
             promoDiscount: appliedDiscount,
             provider: 'MTN/Airtel/Zamtel',
             screenshot: paymentScreenshotUrl,
@@ -17763,6 +17846,8 @@ document.getElementById('submitPaymentPageBtn').addEventListener('click', async 
         currentPaymentLecturerUid = null;
         window._activeAppliedPromoId = null;
         window._activePromoDiscount = 0;
+        window._activePromoName = '';
+        window._activePromoCode = '';
         document.getElementById('paymentScreenshotPreview').innerHTML = '';
     } catch (error) {
         addNotification('danger', 'Failed to submit payment: ' + error.message);
@@ -18762,7 +18847,7 @@ if (programToggle) {
             btn.classList.add('active');
             programToggle.classList.toggle('paid-active', filter === 'paid');
 
-            renderFilteredPrograms(allPrograms);
+            renderStudentHome();
         });
     });
 }
@@ -22003,4 +22088,3 @@ console.log('✅ UTOM Student — dual-source assessments & payments ready (admi
 </script>
 </body>
 </html>
-
