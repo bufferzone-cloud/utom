@@ -6813,6 +6813,10 @@ body.dark-mode .popup-choice-btn {
                     <div class="promo-carousel-track" id="adminPromoCarouselTrack">
                     </div>
                 </div>
+                <div id="homeRunningPromotionsSection" style="display:none;margin-top:10px;">
+                    <div class="grid-title"><h3><i class="fas fa-bullhorn"></i> Running Promotions</h3><span class="badge-count" id="homeRunningPromoCount">0</span></div>
+                    <div id="homeRunningPromotions" class="courses-scroll-container"></div>
+                </div>
 
                 <!-- All Courses – Name Only -->
                 <div class="courses-section" style="margin-top:10px;">
@@ -6940,9 +6944,13 @@ body.dark-mode .popup-choice-btn {
             <div id="usersSection" class="section">
                 <div class="form-card">
                     <h3><i class="fas fa-users" style="background:linear-gradient(135deg,#d4952a,#f5b042);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;"></i> Registered Learners</h3>
-                    <div class="users-search">
-                        <input type="text" id="usersSearchInput" placeholder="Search users by name, email or phone...">
+                    <div class="users-search"><input type="text" id="usersSearchInput" placeholder="Search users by name, email or phone..."></div>
+                    <div class="form-row" style="margin:10px 0;">
+                        <select id="usersQualificationFilter"><option value="">All qualifications</option></select>
+                        <select id="usersCollegeFilter"><option value="">All colleges</option></select>
+                        <button type="button" class="btn-outline" id="usersClearFilters">Clear filters</button>
                     </div>
+                    <div id="usersFilterSummary" style="font-size:11px;color:#8b8fa3;margin-bottom:8px;"></div>
                     <div id="usersListContainer" class="users-grid"></div>
                 </div>
             </div>
@@ -7011,6 +7019,10 @@ body.dark-mode .popup-choice-btn {
             <form id="createProgramForm">
                 <div class="form-row">
                     <input type="text" id="newProgramName" placeholder="Program name *" required>
+                </div>
+                <div class="form-row">
+                    <input type="text" id="newProgramQualification" list="utomQualificationOptions" placeholder="Qualification / award *" required>
+                    <datalist id="utomQualificationOptions"></datalist>
                 </div>
                 <div class="form-row">
                     <select id="newProgramPriceType" style="flex:1;">
@@ -7438,22 +7450,11 @@ body.dark-mode .popup-choice-btn {
                 Launch free-access campaigns or discount codes for courses and subfolders.
             </p>
 
+            <p style="font-size:12px;color:#777;">Create a guided promotion for all students, a register, selected students, a qualification, program, course or subfolder.</p>
             <div class="popup-choice-buttons">
-                <button id="promoAllBtn" class="popup-choice-btn">
-                    <i class="fas fa-users"></i>
-                    <span class="choice-title">Promo to All</span>
-                    <span class="choice-desc">Everyone</span>
-                </button>
-                <button id="promoSelectedBtn" class="popup-choice-btn">
-                    <i class="fas fa-user-check"></i>
-                    <span class="choice-title">Promo to Selected</span>
-                    <span class="choice-desc">Pick users</span>
-                </button>
-                <button id="promoRegisterBtn" class="popup-choice-btn">
-                    <i class="fas fa-users-cog"></i>
-                    <span class="choice-title">Promo to Register</span>
-                    <span class="choice-desc">Choose registers</span>
-                </button>
+                <button id="promoAllBtn" class="popup-choice-btn"><i class="fas fa-wand-magic-sparkles"></i><span class="choice-title">Create Promotion</span><span class="choice-desc">Start the 3-step wizard</span></button>
+                <button id="promoSelectedBtn" class="popup-choice-btn" style="display:none;"><i class="fas fa-user-check"></i><span class="choice-title">Selected</span></button>
+                <button id="promoRegisterBtn" class="popup-choice-btn" style="display:none;"><i class="fas fa-users-cog"></i><span class="choice-title">Register</span></button>
             </div>
         </div>
 
@@ -7484,9 +7485,31 @@ body.dark-mode .popup-choice-btn {
                 <input type="hidden" id="promoTargetType" value="all">
                 <input type="hidden" id="promoTargetUsers" value="">
                 <input type="hidden" id="promoTargetRegisters" value="">
+                <input type="hidden" id="promoScopeType" value="all">
+                <input type="hidden" id="promoScopeId" value="">
 
+                <div id="promoWizardStep1">
+                    <div style="display:flex;gap:8px;margin:8px 0 14px;flex-wrap:wrap;">
+                        <span class="promo-step-tag active" data-promo-step="1">1 · Select audience / target</span>
+                        <span class="promo-step-tag" data-promo-step="2">2 · Promotion details</span>
+                        <span class="promo-step-tag" data-promo-step="3">3 · Preview</span>
+                    </div>
+                    <h4>Who or what should this promotion apply to?</h4>
+                    <div class="form-row"><select id="promoAudienceType" style="flex:1;">
+                        <option value="all">All students</option><option value="register">Register</option><option value="students">Specific students</option>
+                        <option value="qualification">Qualification</option><option value="program">Program</option><option value="course">Course</option><option value="subfolder">Subfolder</option>
+                    </select></div>
+                    <div class="form-row" id="promoAudienceRegisterRow" style="display:none;"><select id="promoAudienceRegister" style="flex:1;"><option value="">Choose register</option></select></div>
+                    <div id="promoAudienceStudentsRow" style="display:none;"><input id="promoAudienceStudentSearch" placeholder="Search students..." style="width:100%;padding:10px;border-radius:12px;border:1px solid #ddd;margin-bottom:6px;"><select id="promoAudienceStudents" multiple size="6" style="width:100%;min-height:130px;padding:8px;border-radius:12px;border:1px solid #ddd;"></select><small style="color:#888;">Hold Ctrl (Windows) or Command (Mac) to select multiple students.</small></div>
+                    <div class="form-row" id="promoAudienceQualificationRow" style="display:none;"><select id="promoQualificationTarget" style="flex:1;"><option value="">Choose qualification</option></select></div>
+                    <div class="form-row" id="promoAudienceProgramRow" style="display:none;"><select id="promoProgramTarget" style="flex:1;"><option value="">Choose program</option></select></div>
+                    <div class="form-row" id="promoAudienceCourseRow" style="display:none;"><select id="promoCourseTarget" style="flex:1;"><option value="">Choose course</option></select></div>
+                    <div class="form-row" id="promoAudienceSubfolderRow" style="display:none;"><select id="promoSubfolderTarget" style="flex:1;"><option value="">Choose subfolder</option></select></div>
+                    <div style="display:flex;justify-content:flex-end;margin-top:12px;"><button type="button" class="btn-primary" id="promoWizardNext1">Next <i class="fas fa-arrow-right"></i></button></div>
+                </div>
+                <div id="promoWizardStep2" style="display:none;">
                 <div class="form-row">
-                    <input type="text" id="promoName" placeholder="Promotion name (e.g. Summer Sale) *" required>
+                    <input type="text" id="promoName" placeholder="Promotion name *" required>
                 </div>
 
                 <div class="form-row">
@@ -7508,7 +7531,7 @@ body.dark-mode .popup-choice-btn {
                     </div>
                 </div>
 
-                <div class="form-row">
+                <div class="form-row" style="display:none;">
     <label style="font-weight:600;font-size:12px;">Applies to:</label>
     <select id="promoApplicableTo" style="flex:1;">
         <option value="all">All (courses + subfolders)</option>
@@ -7555,11 +7578,20 @@ body.dark-mode .popup-choice-btn {
                     <input type="number" id="promoMaxUsers" value="0" min="0" style="flex:1;">
                 </div>
 
-                <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:12px;flex-wrap:wrap;">
-                    <button type="button" id="promoFormCancel" class="btn-outline" style="padding:10px 24px;font-size:12px;">Cancel</button>
-                    <button type="submit" class="btn-primary" style="padding:10px 26px;font-size:12px;">
-                        <i class="fas fa-paper-plane"></i> <span id="promoSubmitLabel">Create Promotion</span>
-                    </button>
+                <div style="display:flex;justify-content:space-between;gap:10px;margin-top:12px;flex-wrap:wrap;">
+                    <button type="button" class="btn-outline" id="promoWizardBack2">Back</button>
+                    <button type="button" class="btn-primary" id="promoWizardNext2">Preview <i class="fas fa-eye"></i></button>
+                </div>
+                </div>
+                <div id="promoWizardStep3" style="display:none;">
+                    <div style="display:flex;gap:8px;margin:8px 0 14px;flex-wrap:wrap;"><span class="promo-step-tag" data-promo-step="1">1 · Target</span><span class="promo-step-tag" data-promo-step="2">2 · Details</span><span class="promo-step-tag active" data-promo-step="3">3 · Preview</span></div>
+                    <h4>Review your promotion</h4>
+                    <div id="promoPreviewCard" class="card" style="background:#fffaf1;border:1px solid rgba(245,176,66,.25);padding:16px;"></div>
+                    <div style="display:flex;justify-content:space-between;gap:10px;margin-top:14px;flex-wrap:wrap;">
+                        <button type="button" class="btn-outline" id="promoWizardBack3">Back</button>
+                        <button type="button" id="promoFormCancel" class="btn-outline">Cancel</button>
+                        <button type="submit" class="btn-primary"><i class="fas fa-paper-plane"></i> <span id="promoSubmitLabel">Create Promotion</span></button>
+                    </div>
                 </div>
             </form>
         </div>
@@ -9380,6 +9412,16 @@ body.dark-mode .popup-choice-btn {
             </div>
         </div>
     </div>
+
+
+<style>
+.promo-step-tag{padding:7px 12px;border-radius:30px;background:#f0f1f4;color:#777;font-size:10px;font-weight:800}
+.promo-step-tag.active{background:#fff0d4;color:#a46b16;box-shadow:inset 0 0 0 1px rgba(245,176,66,.3)}
+#promoWizardStep1 h4,#promoWizardStep3 h4{font-size:14px;margin:8px 0 12px}
+#homeRunningPromotions .running-promo-card{flex:0 0 260px;border:1px solid rgba(245,176,66,.25);border-radius:18px;padding:14px;background:linear-gradient(145deg,#fff,#fff8ed);box-shadow:var(--shadow-sm)}
+#homeRunningPromotions .running-promo-card strong{display:block;font-size:14px}
+#homeRunningPromotions .running-promo-card small{color:#7d8190;font-size:10px}
+</style>
 
     <!-- ============================================================= -->
     <!-- ===== MAIN SCRIPT ===== -->
@@ -11849,16 +11891,35 @@ function loadCommentsForVideo(videoId, onChange) {
         // =================================================================
         // USERS
         // =================================================================
+
+function profileField(user,keys){
+ for(const key of keys){for(const path of [key,`custom.${key}`,`profile.${key}`,`student.${key}`,`registration.${key}`]){
+  const v=path.split('.').reduce((o,k)=>o&&o[k]!==undefined?o[k]:undefined,user);
+  if(v!==undefined&&v!==null&&String(v).trim()!=='')return String(v).trim();
+ }}return '';
+}
+function userQualification(u){return profileField(u,['qualificationName','qualification','qualificationTitle','qualificationId','selectedQualification']);}
+function userCollege(u){return profileField(u,['collegeName','college','institutionName','institution','selectedCollege']);}
+function refreshUserFilterOptions(){
+ const q=[...new Set([...programs.map(p=>p.qualificationName||p.qualification||''),...users.map(userQualification)].map(x=>String(x||'').trim()).filter(Boolean))].sort();
+ const c=[...new Set(users.map(userCollege).filter(Boolean))].sort();
+ const dl=document.getElementById('utomQualificationOptions');if(dl)dl.innerHTML=q.map(x=>`<option value="${escapeHtml(x)}"></option>`).join('');
+ const qf=document.getElementById('usersQualificationFilter');if(qf){const v=qf.value;qf.innerHTML='<option value="">All qualifications</option>'+q.map(x=>`<option>${escapeHtml(x)}</option>`).join('');qf.value=v;}
+ const cf=document.getElementById('usersCollegeFilter');if(cf){const v=cf.value;cf.innerHTML='<option value="">All colleges</option>'+c.map(x=>`<option>${escapeHtml(x)}</option>`).join('');cf.value=v;}
+ const pq=document.getElementById('promoQualificationTarget');if(pq){const v=pq.value;pq.innerHTML='<option value="">Choose qualification</option>'+q.map(x=>`<option>${escapeHtml(x)}</option>`).join('');pq.value=v;}
+}
         function renderUsers() {
             const container = document.getElementById('usersListContainer');
             const search = (document.getElementById('usersSearchInput')?.value || '').toLowerCase();
+            const qFilter=document.getElementById('usersQualificationFilter')?.value||'';
+            const cFilter=document.getElementById('usersCollegeFilter')?.value||'';
             const usersWithBan = users.map(u => ({ ...u, banned: isUserBanned(u.uid), banInfo: getBanInfo(u.uid) }));
             const filtered = usersWithBan.filter(u =>
                 (u.firstName || '').toLowerCase().includes(search) ||
                 (u.lastName || '').toLowerCase().includes(search) ||
                 (u.email || '').toLowerCase().includes(search) ||
                 (u.phone || '').toLowerCase().includes(search)
-            );
+            ).filter(u=>(!qFilter||userQualification(u)===qFilter)&&(!cFilter||userCollege(u)===cFilter));
             container.innerHTML = filtered.map(u => {
                 const name = `${u.firstName || ''} ${u.lastName || ''}`.trim() || 'User';
                 const email = u.email || 'No email';
@@ -11873,6 +11934,7 @@ function loadCommentsForVideo(videoId, onChange) {
                     <div class="user-name">${escapeHtml(name)}</div>
                     <div class="user-email">${escapeHtml(email)}</div>
                     <div class="user-phone">${escapeHtml(u.phone || 'No phone')}</div>
+                    <div style="font-size:10px;color:#8b8fa3;margin:3px 0;">${escapeHtml(userQualification(u)||'Qualification not set')} · ${escapeHtml(userCollege(u)||'College not set')}</div>
                     <span class="user-status-badge ${isBanned ? 'banned' : 'active'}">${isBanned ? 'Banned' : 'Active'}</span>
                     ${banReasonHtml}
                                         <div class="user-actions">
@@ -11887,6 +11949,7 @@ function loadCommentsForVideo(videoId, onChange) {
                 </div>
                 `;
             }).join('') || '<div style="color:#8b8fa3;padding:20px;text-align:center;">No users found</div>';
+            const summary=document.getElementById('usersFilterSummary');if(summary)summary.textContent=`Showing ${filtered.length} of ${users.length} users`;
 
             document.querySelectorAll('.user-card .btn-ban').forEach(btn => {
                 btn.addEventListener('click', async (e) => {
@@ -11970,6 +12033,10 @@ function loadCommentsForVideo(videoId, onChange) {
             });
         }
 
+
+document.getElementById('usersQualificationFilter')?.addEventListener('change',renderUsers);
+document.getElementById('usersCollegeFilter')?.addEventListener('change',renderUsers);
+document.getElementById('usersClearFilters')?.addEventListener('click',()=>{document.getElementById('usersSearchInput').value='';document.getElementById('usersQualificationFilter').value='';document.getElementById('usersCollegeFilter').value='';renderUsers();});
         async function showUserDetailsModal(user) {
             const modal = document.getElementById('userDetailsModal');
             const isBanned = isUserBanned(user.uid);
@@ -11992,13 +12059,16 @@ function loadCommentsForVideo(videoId, onChange) {
                 ? `<tr><td style="padding:6px 10px;font-weight:600;">Ban Reason</td><td style="padding:6px 10px;color:#c62828;">${escapeHtml(banInfo?.reason || 'No reason provided')}</td></tr>`
                 : '';
 
+            const allDetailRows=Object.entries(user).filter(([k])=>!['uid','password','passwordHash','token','refreshToken'].includes(k)).map(([k,v])=>{
+                const val=(v&&typeof v==='object')?JSON.stringify(v,(key,value)=>/password|token|secret|credential/i.test(key)?undefined:value,2):String(v??'—');
+                return `<tr><td style="padding:7px 10px;font-weight:600;vertical-align:top;">${escapeHtml(k.replace(/([A-Z])/g,' $1').replace(/[_-]/g,' '))}</td><td style="padding:7px 10px;white-space:pre-wrap;word-break:break-word;">${escapeHtml(val)}</td></tr>`;
+            }).join('');
             document.getElementById('userModalTable').innerHTML = `
-            <tr><td style="padding:6px 10px;font-weight:600;">Name</td><td style="padding:6px 10px;">${escapeHtml(user.firstName || '')} ${escapeHtml(user.lastName || '')}</td></tr>
-            <tr><td style="padding:6px 10px;font-weight:600;">Email</td><td style="padding:6px 10px;">${escapeHtml(user.email)}</td></tr>
-            <tr><td style="padding:6px 10px;font-weight:600;">Phone</td><td style="padding:6px 10px;">${escapeHtml(user.phone || 'N/A')}</td></tr>
-            <tr><td style="padding:6px 10px;font-weight:600;">Status</td><td style="padding:6px 10px;">${isBanned ? 'Banned' : 'Active'}</td></tr>
-            ${banReasonRow}
-            <tr><td style="padding:6px 10px;font-weight:600;">Courses Enrolled</td><td style="padding:6px 10px;">${coursesHtml}</td></tr>`;
+            <tr><td style="padding:7px 10px;font-weight:600;">Account status</td><td style="padding:7px 10px;">${isBanned?'Banned':'Active'}</td></tr>
+            <tr><td style="padding:7px 10px;font-weight:600;">Qualification</td><td style="padding:7px 10px;">${escapeHtml(userQualification(user)||'Not provided')}</td></tr>
+            <tr><td style="padding:7px 10px;font-weight:600;">College</td><td style="padding:7px 10px;">${escapeHtml(userCollege(user)||'Not provided')}</td></tr>
+            ${banReasonRow}${allDetailRows}
+            <tr><td style="padding:7px 10px;font-weight:600;">Courses Enrolled</td><td style="padding:7px 10px;">${coursesHtml}</td></tr>`;
             modal.classList.add('open');
             modal.dataset.uid = user.uid;
             document.getElementById('userModalBanBtn').onclick = async () => {
@@ -16875,7 +16945,96 @@ function openBulkAssignProgramModal() {
             }));
         }
 
-        /* =================================================================
+        
+/* ===== UTOM PROMOTION WIZARD AND LIVE PROMOTION STRIP ===== */
+function fillPromoTargetLists(){
+ const fill=(id,items,label,placeholder)=>{const el=document.getElementById(id);if(!el)return;const old=el.value;el.innerHTML=`<option value="">${placeholder}</option>`+items.map(x=>`<option value="${x.id}">${escapeHtml(label(x))}</option>`).join('');if(old)el.value=old;};
+ fill('promoAudienceRegister',registers,r=>r.name||'Register','Choose register');
+ fill('promoProgramTarget',programs,p=>`${p.qualificationName||p.qualification||'Unclassified'} · ${p.name}`,'Choose program');
+ fill('promoCourseTarget',courses,c=>`${programs.find(p=>p.id===c.programId)?.name||'Unassigned'} · ${c.name}`,'Choose course');
+ fill('promoSubfolderTarget',subfolders,sf=>`${courses.find(c=>c.id===sf.courseId)?.name||'Course'} · ${sf.name}`,'Choose subfolder');
+ refreshUserFilterOptions();
+ const students=document.getElementById('promoAudienceStudents');
+ if(students){const old=[...students.selectedOptions].map(o=>o.value);students.innerHTML=users.map(u=>`<option value="${u.uid}">${escapeHtml(`${u.firstName||''} ${u.lastName||''}`.trim()||'Student')} · ${escapeHtml(u.email||u.phone||u.uid)}</option>`).join('');old.forEach(id=>{const o=[...students.options].find(x=>x.value===id);if(o)o.selected=true;});}
+}
+function promoWizardGo(step){
+ [1,2,3].forEach(n=>{const el=document.getElementById(`promoWizardStep${n}`);if(el)el.style.display=n===step?'block':'none';});
+ document.querySelectorAll('[data-promo-step]').forEach(el=>el.classList.toggle('active',Number(el.dataset.promoStep)===step));
+}
+function promoAudienceData(){
+ const type=document.getElementById('promoAudienceType').value, data={targetScopeType:type,targetScopeId:'',targetType:'all',targetUserIds:[],targetRegisterIds:[],targetQualification:'',targetProgramId:'',targetCourseId:'',targetSubfolderId:''};
+ if(type==='register'){data.targetScopeId=document.getElementById('promoAudienceRegister').value;data.targetType='register';data.targetRegisterIds=data.targetScopeId?[data.targetScopeId]:[];}
+ if(type==='students'){data.targetType='selected';data.targetUserIds=[...document.getElementById('promoAudienceStudents').selectedOptions].map(o=>o.value);}
+ if(type==='qualification'){data.targetScopeId=document.getElementById('promoQualificationTarget').value;data.targetQualification=data.targetScopeId;data.targetType='qualification';}
+ if(type==='program'){data.targetScopeId=document.getElementById('promoProgramTarget').value;data.targetProgramId=data.targetScopeId;data.targetType='program';}
+ if(type==='course'){data.targetScopeId=document.getElementById('promoCourseTarget').value;data.targetCourseId=data.targetScopeId;data.targetType='course';}
+ if(type==='subfolder'){data.targetScopeId=document.getElementById('promoSubfolderTarget').value;data.targetSubfolderId=data.targetScopeId;data.targetType='subfolder';}
+ return data;
+}
+function promoAudienceError(){
+ const a=promoAudienceData();
+ if(a.targetScopeType==='register'&&!a.targetScopeId)return 'Select a register.';
+ if(a.targetScopeType==='students'&&!a.targetUserIds.length)return 'Select at least one student.';
+ if(a.targetScopeType==='qualification'&&!a.targetQualification)return 'Select a qualification.';
+ if(a.targetScopeType==='program'&&!a.targetProgramId)return 'Select a program.';
+ if(a.targetScopeType==='course'&&!a.targetCourseId)return 'Select a course.';
+ if(a.targetScopeType==='subfolder'&&!a.targetSubfolderId)return 'Select a subfolder.';
+ return '';
+}
+function promoAudienceDescription(a){
+ if(a.targetScopeType==='all')return 'All students';
+ if(a.targetScopeType==='register')return registers.find(x=>x.id===a.targetScopeId)?.name||'Selected register';
+ if(a.targetScopeType==='students')return `${a.targetUserIds.length} selected student(s)`;
+ if(a.targetScopeType==='qualification')return a.targetQualification;
+ if(a.targetScopeType==='program')return programs.find(x=>x.id===a.targetProgramId)?.name||'Selected program';
+ if(a.targetScopeType==='course')return courses.find(x=>x.id===a.targetCourseId)?.name||'Selected course';
+ if(a.targetScopeType==='subfolder')return subfolders.find(x=>x.id===a.targetSubfolderId)?.name||'Selected subfolder';
+ return 'All students';
+}
+function buildPromoPreview(){
+ const a=promoAudienceData(), type=document.getElementById('promoType').value, value=document.getElementById('promoDiscountValue').value;
+ const discount=type==='free'?'FREE ACCESS':`${value}${document.getElementById('promoDiscountType').value==='percentage'?'%':' ZMW'} OFF`;
+ const start=document.getElementById('promoStartDate').value, end=document.getElementById('promoEndDate').value;
+ document.getElementById('promoPreviewCard').innerHTML=`<small style="color:#a36b17;font-weight:800;">PROMOTION PREVIEW</small><h3 style="font-size:20px;margin:6px 0;">${escapeHtml(document.getElementById('promoName').value)}</h3><div style="font-size:18px;color:#d4952a;font-weight:900;">${escapeHtml(discount)}</div><p style="font-size:12px;margin:10px 0;">Audience / target: <strong>${escapeHtml(promoAudienceDescription(a))}</strong></p><p style="font-size:12px;">Promo code: <strong>${escapeHtml(document.getElementById('promoCode').value||'No code')}</strong></p><small>Starts: ${start?new Date(start).toLocaleString():'Not set'}<br>Ends: ${end?new Date(end).toLocaleString():'Not set'}</small>`;
+}
+function setupPromoWizard(){
+ const type=document.getElementById('promoAudienceType');if(!type||type.dataset.bound)return;type.dataset.bound='1';
+ const rows={register:'promoAudienceRegisterRow',students:'promoAudienceStudentsRow',qualification:'promoAudienceQualificationRow',program:'promoAudienceProgramRow',course:'promoAudienceCourseRow',subfolder:'promoAudienceSubfolderRow'};
+ const sync=()=>Object.entries(rows).forEach(([k,id])=>{const el=document.getElementById(id);if(el)el.style.display=type.value===k?'':'none';});
+ type.addEventListener('change',sync);
+ document.getElementById('promoAudienceStudentSearch').addEventListener('input',e=>{const term=e.target.value.toLowerCase();[...document.getElementById('promoAudienceStudents').options].forEach(o=>o.hidden=!o.text.toLowerCase().includes(term));});
+ document.getElementById('promoWizardNext1').addEventListener('click',()=>{
+  const err=promoAudienceError();if(err){showToast(err,'error');return;}
+  const a=promoAudienceData();
+  document.getElementById('promoTargetType').value=a.targetType;
+  document.getElementById('promoTargetUsers').value=JSON.stringify(a.targetUserIds);
+  document.getElementById('promoTargetRegisters').value=JSON.stringify(a.targetRegisterIds);
+  document.getElementById('promoScopeType').value=a.targetScopeType;
+  document.getElementById('promoScopeId').value=a.targetScopeId;
+  promoWizardGo(2);
+ });
+ document.getElementById('promoWizardBack2').addEventListener('click',()=>promoWizardGo(1));
+ document.getElementById('promoWizardNext2').addEventListener('click',()=>{
+  if(!document.getElementById('promoName').value.trim())return showToast('Enter a promotion name.','error');
+  if(document.getElementById('promoType').value==='discount'&&Number(document.getElementById('promoDiscountValue').value)<=0)return showToast('Enter a valid discount value.','error');
+  const st=document.getElementById('promoStartDate').value,en=document.getElementById('promoEndDate').value;
+  if(st&&en&&new Date(en)<=new Date(st))return showToast('End date must be after start date.','error');
+  buildPromoPreview();promoWizardGo(3);
+ });
+ document.getElementById('promoWizardBack3').addEventListener('click',()=>promoWizardGo(2));
+ const previousReset=resetPromoFlow;
+ resetPromoFlow=function(){previousReset();type.value='all';sync();promoWizardGo(1);};
+ document.getElementById('promoAllBtn').addEventListener('click',()=>{type.value='all';sync();promoWizardGo(1);fillPromoTargetLists();});
+ fillPromoTargetLists();sync();
+}
+function renderHomeRunningPromotions(){
+ const section=document.getElementById('homeRunningPromotionsSection'),list=document.getElementById('homeRunningPromotions');if(!section||!list)return;
+ const now=Date.now(),active=promotions.filter(p=>p.status!=='paused'&&(!p.startDate||p.startDate<=now)&&(!p.endDate||p.endDate>=now)&&!(p.maxUsers>0&&(p.usageCount||0)>=p.maxUsers));
+ section.style.display=active.length?'block':'none';document.getElementById('homeRunningPromoCount').textContent=active.length;
+ list.innerHTML=active.map(p=>`<div class="running-promo-card"><strong>${escapeHtml(p.name||'Promotion')}</strong><div style="font-weight:900;color:#d4952a;margin:5px 0;">${p.type==='free'?'FREE ACCESS':`${escapeHtml(p.discountValue||0)}${p.discountType==='percentage'?'%':' ZMW'} OFF`}</div><small>${escapeHtml(p.promoCode||'Automatic offer')} · ${p.usageCount||0} used</small>${p.endDate?`<small style="display:block;margin-top:4px;">Ends ${new Date(p.endDate).toLocaleDateString()}</small>`:''}</div>`).join('');
+}
+
+/* =================================================================
    PROMOTIONS SYSTEM
    ================================================================= */
 
@@ -16959,8 +17118,9 @@ function renderPromotionsList() {
         container.innerHTML = `
             <div style="text-align:center;padding:30px 12px;color:#8b8fa3;">
                 <i class="fas fa-tags" style="font-size:36px;opacity:0.25;display:block;margin-bottom:10px;"></i>
-                No promotions yet. Click a button above to create one.
+                No promotions yet. Click Create Promotion to begin.
             </div>`;
+        renderHomeRunningPromotions();
         return;
     }
 
@@ -16971,11 +17131,15 @@ function renderPromotionsList() {
         const discountLabel = p.type === 'free'
             ? '🎁 FREE ACCESS'
             : `💸 ${p.discountValue}${p.discountType === 'percentage' ? '%' : ' ZMW'} OFF`;
-        const targetLabel = p.targetType === 'all'
-            ? '👥 All users'
-            : p.targetType === 'selected'
-                ? `🎯 ${(p.targetUserIds || []).length} user(s)`
-                : `📚 ${(p.targetRegisterIds || []).length} register(s)`;
+        const scope = p.targetScopeType || p.targetType || 'all';
+        const targetLabel = scope === 'all' ? '👥 All students'
+            : scope === 'students' || scope === 'selected' ? `🎯 ${(p.targetUserIds || []).length} selected student(s)`
+            : scope === 'register' ? `📚 ${registers.find(r=>r.id===(p.targetScopeId||(p.targetRegisterIds||[])[0]))?.name || (p.targetRegisterIds||[]).length+' register(s)'}`
+            : scope === 'qualification' ? `🎓 Qualification: ${p.targetQualification || p.targetScopeId || 'Selected'}`
+            : scope === 'program' ? `📘 Program: ${programs.find(x=>x.id===(p.targetProgramId||p.targetScopeId))?.name || 'Selected'}`
+            : scope === 'course' ? `📖 Course: ${courses.find(x=>x.id===(p.targetCourseId||p.targetScopeId))?.name || 'Selected'}`
+            : scope === 'subfolder' ? `📂 Subfolder: ${subfolders.find(x=>x.id===(p.targetSubfolderId||p.targetScopeId))?.name || 'Selected'}`
+            : `🎯 ${scope}`;
        const appliesLabel = (() => {
     if (p.applicableTo === 'all')              return 'Courses & Subfolders';
     if (p.applicableTo === 'courses')          return 'All Courses';
@@ -17029,6 +17193,7 @@ function renderPromotionsList() {
         `;
     }).join('');
 
+    renderHomeRunningPromotions();
     // ---- wire up buttons ----
     container.querySelectorAll('.promo-edit-btn').forEach(b => b.addEventListener('click', () => openPromoForm(b.dataset.id)));
     container.querySelectorAll('.promo-del-btn').forEach(b => b.addEventListener('click', async () => {
@@ -17052,9 +17217,9 @@ function renderPromotionsList() {
         const rows = Object.entries(used).map(([uid, u]) => {
             const user = users.find(x => x.uid === uid);
             const name = user ? `${user.firstName||''} ${user.lastName||''}`.trim() || user.email : uid;
-            return `<div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid rgba(240,240,245,0.7);">
-                <span>${escapeHtml(name)}</span>
-                <span style="color:#d4952a;font-weight:600;">ZMW ${u.discountAmount || 0} off · ${new Date(u.usedAt).toLocaleString()}</span>
+            return `<div style="display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid rgba(240,240,245,0.7);flex-wrap:wrap;">
+                <span><strong>${escapeHtml(name)}</strong><small style="display:block;color:#8b8fa3;">${escapeHtml(user?.email||'No email')} · ${escapeHtml(user?.phone||'No phone')}</small></span>
+                <span style="color:#d4952a;font-weight:600;">ZMW ${u.discountAmount || 0} off · ${u.usedAt?new Date(u.usedAt).toLocaleString():'Date unavailable'}</span>
             </div>`;
         }).join('');
         panel.innerHTML = rows || '<div style="color:#8b8fa3;text-align:center;padding:8px;">No one has used this promotion yet.</div>';
@@ -17113,10 +17278,26 @@ function openPromoForm(editId = null, preserve = false) {
         document.getElementById('promoTargetType').value = p.targetType || 'all';
         document.getElementById('promoTargetUsers').value = JSON.stringify(p.targetUserIds || []);
         document.getElementById('promoTargetRegisters').value = JSON.stringify(p.targetRegisterIds || []);
+        document.getElementById('promoScopeType').value = p.targetScopeType || p.targetType || 'all';
+        document.getElementById('promoScopeId').value = p.targetScopeId || '';
+        if(document.getElementById('promoAudienceType')) {
+            document.getElementById('promoAudienceType').value = p.targetScopeType || (p.targetType==='selected'?'students':p.targetType==='register'?'register':'all');
+            if(p.targetQualification) document.getElementById('promoQualificationTarget').value=p.targetQualification;
+            if(p.targetProgramId) document.getElementById('promoProgramTarget').value=p.targetProgramId;
+            if(p.targetCourseId) document.getElementById('promoCourseTarget').value=p.targetCourseId;
+            if(p.targetSubfolderId) document.getElementById('promoSubfolderTarget').value=p.targetSubfolderId;
+            if(p.targetScopeType==='register' || p.targetType==='register') document.getElementById('promoAudienceRegister').value=p.targetScopeId || (p.targetRegisterIds||[])[0] || '';
+            if(p.targetScopeType==='students' || p.targetType==='selected') {
+                const chosen=new Set(p.targetUserIds||[]);
+                [...document.getElementById('promoAudienceStudents').options].forEach(o=>o.selected=chosen.has(o.value));
+            }
+            document.getElementById('promoAudienceType').dispatchEvent(new Event('change'));
+        }
         document.getElementById('promoRecipientBadge').innerHTML =
             p.targetType === 'all' ? '👥 All Users' : '🎯 Targeted';
         document.getElementById('promoSubmitLabel').textContent = 'Save Changes';
         wrap.querySelector('h3').innerHTML = '<i class="fas fa-pen-fancy"></i> Edit Promotion';
+        promoWizardGo(1);
 
         // NEW: populate the specific course/subfolder pickers
         refreshPromoApplicableItemSelects();
@@ -17283,11 +17464,12 @@ document.getElementById('promoForm').addEventListener('submit', async (e) => {
     if (type === 'discount' && discountValue <= 0) { showToast('Enter a discount value.', 'error'); return; }
 
     // ---- NEW: validate specific course / subfolder ----
-    const applicableTo = document.getElementById('promoApplicableTo').value;
-    const applicableCourseId    = applicableTo === 'specific-course'
-        ? document.getElementById('promoSpecificCourseId').value : '';
-    const applicableSubfolderId = applicableTo === 'specific-subfolder'
-        ? document.getElementById('promoSpecificSubfolderId').value : '';
+    const audienceScope = document.getElementById('promoScopeType')?.value || 'all';
+    const applicableTo = audienceScope === 'course' ? 'specific-course' : audienceScope === 'subfolder' ? 'specific-subfolder' : document.getElementById('promoApplicableTo').value;
+    const applicableCourseId = audienceScope === 'course' ? (document.getElementById('promoScopeId').value || '') :
+        (applicableTo === 'specific-course' ? document.getElementById('promoSpecificCourseId').value : '');
+    const applicableSubfolderId = audienceScope === 'subfolder' ? (document.getElementById('promoScopeId').value || '') :
+        (applicableTo === 'specific-subfolder' ? document.getElementById('promoSpecificSubfolderId').value : '');
 
     if (applicableTo === 'specific-course' && !applicableCourseId) {
         showToast('Please select a course.', 'error'); return;
@@ -17309,6 +17491,12 @@ document.getElementById('promoForm').addEventListener('submit', async (e) => {
         endDate:   document.getElementById('promoEndDate').value   ? new Date(document.getElementById('promoEndDate').value).getTime()   : null,
         maxUsers: parseInt(document.getElementById('promoMaxUsers').value) || 0,
         targetType: document.getElementById('promoTargetType').value,
+        targetScopeType: document.getElementById('promoScopeType')?.value || document.getElementById('promoTargetType').value,
+        targetScopeId: document.getElementById('promoScopeId')?.value || '',
+        targetQualification: document.getElementById('promoAudienceType')?.value==='qualification' ? document.getElementById('promoQualificationTarget').value : '',
+        targetProgramId: document.getElementById('promoAudienceType')?.value==='program' ? document.getElementById('promoProgramTarget').value : '',
+        targetCourseId: document.getElementById('promoAudienceType')?.value==='course' ? document.getElementById('promoCourseTarget').value : '',
+        targetSubfolderId: document.getElementById('promoAudienceType')?.value==='subfolder' ? document.getElementById('promoSubfolderTarget').value : '',
         targetUserIds: (() => { try { return JSON.parse(document.getElementById('promoTargetUsers').value||'[]'); } catch { return []; } })(),
         targetRegisterIds: (() => { try { return JSON.parse(document.getElementById('promoTargetRegisters').value||'[]'); } catch { return []; } })(),
         createdBy: currentAdmin?.email || 'admin'
@@ -17377,6 +17565,7 @@ function buildAdminProgramCard(program) {
             </div>
             <div class="program-body">
                 <h4>${escapeHtml(program.name)}</h4>
+                <div style="font-size:10px;color:#8b8fa3;font-weight:700;margin:2px 0 5px;">${escapeHtml(program.qualificationName || program.qualification || 'Unclassified')}</div>
                 <div class="program-course-count">
                     <i class="fas fa-book"></i>
                     ${courseCount} course${courseCount !== 1 ? 's' : ''}
@@ -17394,7 +17583,7 @@ function renderAdminAllCoursesNames() {
     const filtered = [...programs].sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
     container.innerHTML = filtered.map(p => {
         const courseCount = courses.filter(c => c.programId === p.id).length;
-        return `<span class="course-name-item" data-id="${p.id}">${escapeHtml(p.name)} <span class="badge-count-sm">${courseCount} course${courseCount !== 1 ? 's' : ''}</span></span>`;
+        return `<span class="course-name-item" data-id="${p.id}">${escapeHtml(p.name)} <small style="display:block;font-size:9px;color:#8b8fa3;">${escapeHtml(p.qualificationName||p.qualification||'Unclassified')}</small><span class="badge-count-sm">${courseCount} course${courseCount !== 1 ? 's' : ''}</span></span>`;
     }).join('') || '<span class="empty-state" style="padding:0.5rem;">No programs found</span>';
 
     const total = document.getElementById('adminTotalCourseCount');
@@ -17409,6 +17598,7 @@ function renderAdminAllCoursesNames() {
 
 // Make sure home renders programs instead of courses
 function renderAdminHome() {
+    renderHomeRunningPromotions();
     renderAdminCarousel();
     renderAdminAllCoursesNames();
     renderAdminProgramGrids();
@@ -17418,70 +17608,27 @@ function renderAdminHome() {
 
 // Admin programs list section
 function renderProgramsList() {
-    const container = document.getElementById('programsListContainer');
-    if (!container) return;
-    if (programs.length === 0) {
-        container.innerHTML = '<div style="text-align:center;padding:24px;color:#8b8fa3;">No programs yet. Create one above.</div>';
-        return;
-    }
-    const sorted = [...programs].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-    container.innerHTML = sorted.map(p => {
-        const courseCount = courses.filter(c => c.programId === p.id).length;
-        const priceDisplay = (p.price || 0) === 0 ? 'FREE' : `ZMW ${p.price}`;
-        const durationLabel = p.durationType && p.durationType !== 'lifetime'
-            ? `${p.durationValue} ${p.durationType}` : 'Lifetime';
-        const imgUrl = p.imageUrl || '';
-        return `
-            <div class="admin-program-row">
-                ${imgUrl
-                    ? `<img src="${imgUrl}" alt="" class="ap-image">`
-                    : `<div class="ap-image" style="background:${getRandomColor()};display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:22px;">${(p.name || 'P').charAt(0).toUpperCase()}</div>`}
-                <div class="ap-info">
-                    <div class="ap-name">${escapeHtml(p.name)}</div>
-                    <div class="ap-meta">
-                        <span><i class="fas fa-book"></i> ${courseCount} course${courseCount !== 1 ? 's' : ''}</span>
-                        <span><i class="fas fa-tag"></i> ${priceDisplay}</span>
-                        <span><i class="fas fa-clock"></i> ${durationLabel}</span>
-                    </div>
-                </div>
-                <div class="ap-actions">
-                    <button class="btn-outline edit-program-btn" data-id="${p.id}" style="padding:5px 14px;font-size:10px;">
-                        <i class="fas fa-pen-to-square"></i> Edit
-                    </button>
-                    <button class="btn-outline" data-id="${p.id}" onclick="showSection('programView', { programId: '${p.id}' })" style="padding:5px 14px;font-size:10px;">
-                        <i class="fas fa-eye"></i> View
-                    </button>
-                    <button class="btn-danger delete-program-btn" data-id="${p.id}"
-                            style="padding:5px 14px;font-size:10px;background:#fde8e8;color:#c62828;border:none;border-radius:30px;cursor:pointer;">
-                        <i class="fas fa-trash"></i>
-                    </button>
-                </div>
-            </div>`;
-    }).join('');
-
-    container.querySelectorAll('.delete-program-btn').forEach(btn => {
-        btn.addEventListener('click', async () => {
-            const confirmed = await showConfirmPopup({
-                icon: '🗑️', type: 'danger',
-                title: 'Delete Program?',
-                message: 'Deleting this program will <strong>unassign</strong> its courses (not delete them). Continue?',
-                okText: 'Delete', okClass: 'btn-confirm-danger'
-            });
-            if (!confirmed) return;
-            const pid = btn.dataset.id;
-            const unassign = {};
-            courses.filter(c => c.programId === pid).forEach(c => {
-                unassign[`courses/${c.id}/programId`] = null;
-            });
-            if (Object.keys(unassign).length) await update(ref(db), unassign);
-            await remove(ref(db, `programs/${pid}`));
-            showToast('Program deleted.', 'info');
-        });
+    const container=document.getElementById('programsListContainer'); if(!container)return;
+    if(!programs.length){container.innerHTML='<div style="text-align:center;padding:24px;color:#8b8fa3;">No programs yet. Create one above.</div>';return;}
+    const groups={};
+    [...programs].sort((a,b)=>(a.qualificationName||a.qualification||'Unclassified').localeCompare(b.qualificationName||b.qualification||'Unclassified')).forEach(p=>{
+        const q=(p.qualificationName||p.qualification||'Unclassified').trim();
+        (groups[q] ||= []).push(p);
     });
-
-    container.querySelectorAll('.edit-program-btn').forEach(btn => {
-        btn.addEventListener('click', () => openProgramEditModal(btn.dataset.id));
-    });
+    container.innerHTML=Object.entries(groups).map(([q,items])=>`<section class="form-card" style="margin-bottom:14px;">
+        <h3 style="font-size:15px;font-weight:800;margin-bottom:10px;"><i class="fas fa-graduation-cap" style="color:var(--gold-dark);"></i> ${escapeHtml(q)} <span class="badge-count">${items.length}</span></h3>
+        ${items.map(p=>{const count=courses.filter(c=>c.programId===p.id).length;const price=(p.price||0)===0?'FREE':`ZMW ${p.price}`;return `<div class="admin-program-row">
+        ${p.imageUrl?`<img src="${p.imageUrl}" class="ap-image">`:`<div class="ap-image">${escapeHtml((p.name||'P').charAt(0).toUpperCase())}</div>`}
+        <div class="ap-info"><div class="ap-name">${escapeHtml(p.name)}</div><div class="ap-meta"><span>${count} courses</span><span>${price}</span></div></div>
+        <div class="ap-actions"><button class="btn-outline edit-program-btn" data-id="${p.id}">Edit</button><button class="btn-outline" onclick="showSection('programView',{programId:'${p.id}'})">View</button><button class="btn-danger delete-program-btn" data-id="${p.id}">Delete</button></div></div>`;}).join('')}
+        </section>`).join('');
+    container.querySelectorAll('.delete-program-btn').forEach(btn=>btn.addEventListener('click',async()=>{
+        const ok=await showConfirmPopup({icon:'🗑️',type:'danger',title:'Delete Program?',message:'Courses will be unassigned, not deleted.',okText:'Delete',okClass:'btn-confirm-danger'});if(!ok)return;
+        const pid=btn.dataset.id,patch={};courses.filter(c=>c.programId===pid).forEach(c=>patch[`courses/${c.id}/programId`]=null);
+        if(Object.keys(patch).length)await update(ref(db),patch);await remove(ref(db,`programs/${pid}`));showToast('Program deleted.','info');
+    }));
+    container.querySelectorAll('.edit-program-btn').forEach(btn=>btn.addEventListener('click',()=>openProgramEditModal(btn.dataset.id)));
+    refreshUserFilterOptions();
 }
 
 /* =========================================================
@@ -17659,6 +17806,10 @@ function openProgramEditModal(programId) {
                     <input type="text" id="epName" value="${escapeHtml(p.name)}" required>
                 </div>
                 <div class="form-row">
+                    <label style="font-weight:600;font-size:11px;min-width:90px;">Qualification</label>
+                    <input type="text" id="epQualification" list="utomQualificationOptions" value="${escapeHtml(p.qualificationName || p.qualification || '')}" required>
+                </div>
+                <div class="form-row">
                     <label style="font-weight:600;font-size:11px;min-width:90px;">Price Type</label>
                     <select id="epPriceType">
                         <option value="free" ${(p.price||0) === 0 ? 'selected' : ''}>Free</option>
@@ -17726,6 +17877,7 @@ function openProgramEditModal(programId) {
         try {
             await update(ref(db, `programs/${programId}`), {
                 name: modal.querySelector('#epName').value.trim(),
+                qualificationName: modal.querySelector('#epQualification').value.trim(),
                 price,
                 durationType: modal.querySelector('#epDurationType').value,
                 durationValue: parseInt(modal.querySelector('#epDurationValue').value) || 0,
@@ -17788,11 +17940,13 @@ function setupProgramCreationForm() {
         const durationValue = parseInt(document.getElementById('newProgramDurationValue').value) || 0;
         const imageUrl = document.getElementById('newProgramImageUrl').value || null;
         const description = document.getElementById('newProgramDescription').value.trim();
+        const qualificationName = document.getElementById('newProgramQualification').value.trim();
+        if (!qualificationName) return showToast('Enter the qualification for this program.', 'error');
 
         try {
             const r = push(programsRef);
             await set(r, {
-                name, price, durationType, durationValue, imageUrl, description,
+                name, qualificationName, price, durationType, durationValue, imageUrl, description,
                 createdAt: Date.now()
             });
             showToast('Program created!', 'success');
@@ -17872,6 +18026,8 @@ updateCourseSelects = function () {
 
             onValue(programsRef, (snap) => {
     programs = snap.val() ? Object.entries(snap.val()).map(([id, d]) => ({ id, ...d })) : [];
+    refreshUserFilterOptions();
+    fillPromoTargetLists();
     scheduleRender('programs');
     scheduleRender('home');
     scheduleRender('courses');
@@ -17920,6 +18076,8 @@ onValue(classNotesRef, (snap) => {
             // ---- users listener ----
             onValue(usersRef, snap => {
                 users = snap.val() ? Object.entries(snap.val()).map(([uid, d]) => ({ uid, ...d })) : [];
+                refreshUserFilterOptions();
+                fillPromoTargetLists();
                 scheduleRender('users');
                 scheduleRender('settings');
                 scheduleRender('home');
@@ -17934,11 +18092,13 @@ onValue(classNotesRef, (snap) => {
     const data = snap.val();
     promotions = data ? Object.entries(data).map(([id, p]) => ({ id, ...p })) : [];
     scheduleRender('promotions');
+    scheduleRender('home');
 });
 
             // ---- courses listener ----
             onValue(coursesRef, snap => {
                 courses = snap.val() ? Object.entries(snap.val()).map(([id, d]) => ({ id, ...d })) : [];
+                fillPromoTargetLists();
                 updateCourseSelects();
                 scheduleRender('home');
                 scheduleRender('courses');
@@ -17949,6 +18109,7 @@ onValue(classNotesRef, (snap) => {
             // ---- subfolders listener ----
             onValue(subfoldersRef, snap => {
                 subfolders = snap.val() ? Object.entries(snap.val()).map(([id, d]) => ({ id, ...d })) : [];
+                fillPromoTargetLists();
                 scheduleRender('home');
                 scheduleRender('courses');
                 updateSubfolderSelects();
@@ -18038,6 +18199,7 @@ onValue(classNotesRef, (snap) => {
                 try {
                     const data = snap.val();
                     registers = data ? Object.entries(data).map(([id, d]) => ({ id, ...d })) : [];
+                    fillPromoTargetLists();
                     scheduleRender('testExams');
                     scheduleRender('registers');
                     updateTestExamsDropdowns();
@@ -24862,6 +25024,7 @@ window.addEventListener('hashchange', () => {
 });
 
         setupRealtime();
+        setupPromoWizard();
 
         console.log('✅ UTOM Admin — Fully optimized with decimal range support, multi-register support, subfolder payment/duration, ban-with-reason, floating player, payment auto-popup, live class sidebar link, and all features.');
     </script>
