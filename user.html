@@ -15917,17 +15917,22 @@ function renderCourseGrid(containerId, courses) {
 
 function checkCourseAccess(course) {
     if (!course) return false;
-    // Free course → always accessible
-    if ((course.price || 0) === 0) return true;
-    // Individually approved
     if (approvedCourses.has(course.id)) return true;
-    // Access via program
+
+    // A paid parent program locks its courses (including FREE-labelled courses)
+    // until the program purchase is approved.
     if (course.programId) {
-        if (approvedPrograms.has(course.programId)) return true;
-        const prog = allPrograms.find(p => p.id === course.programId);
-        if (prog && (prog.price || 0) === 0) return true;
+        const program = allPrograms.find(p => p.id === course.programId);
+        if (program && Number(program.price || 0) > 0) {
+            return approvedPrograms.has(program.id);
+        }
+        if (program && Number(program.price || 0) === 0) return true;
     }
-    return false;
+    return Number(course.price || 0) === 0;
+}
+
+function hasCourseContentAccess(course) {
+    return checkCourseAccess(course);
 }
 
 function checkProgramAccess(program) {
@@ -16192,6 +16197,25 @@ window.openCourseDetailFromCard = function(courseId) {
 function attachCourseEvents() {}
 
 async function openCourseDetail(course) {
+    if (!course) return;
+
+    const parentProgram = course.programId
+        ? allPrograms.find(p => p.id === course.programId)
+        : null;
+
+    if (parentProgram && Number(parentProgram.price || 0) > 0 &&
+        !approvedPrograms.has(parentProgram.id) && !approvedCourses.has(course.id)) {
+        if (pendingPrograms[parentProgram.id] !== undefined) showProgramPendingMessage(parentProgram.id);
+        else showLockedProgramMessage(parentProgram.id);
+        return;
+    }
+
+    if (!checkCourseAccess(course)) {
+        if (pendingPurchases[course.id] !== undefined) showPendingPaymentModal(course);
+        else openPaymentPage(course, 'course');
+        return;
+    }
+
     selectedCourse = course;
     showCourseLoader(course.name);
     renderCourseDetail(course);
@@ -16216,7 +16240,7 @@ function renderCourseDetail(course) {
     const isFree = course.price === 0;
     const programObj = course.programId ? allPrograms.find(p => p.id === course.programId) : null;
     const hasProgramAccess = programObj ? checkProgramAccess(programObj) : false;
-    const canAccess = isFree || isApproved || hasProgramAccess;
+    const canAccess = checkCourseAccess(course);
 
     const imgUrl = course.imageUrl && course.imageUrl.trim() !== '' ? course.imageUrl : null;
     const initial = (course.name || 'C').charAt(0).toUpperCase();
@@ -16268,7 +16292,7 @@ function renderCourseDetail(course) {
     if (subfolders.length === 0) {
         container.innerHTML = '<p class="empty-state">No subfolders in this course yet.</p>';
     } else {
-                const courseUnlocked = isFree || isApproved || hasProgramAccess;
+                const courseUnlocked = hasCourseContentAccess(course);
 
         container.innerHTML = subfolders.map(sf => {
             const videos = sortVideosByAdminOrder(
@@ -16346,11 +16370,40 @@ function renderCourseDetail(course) {
     }
 
     document.querySelectorAll('.subfolder-header').forEach(header => {
-        header.addEventListener('click', () => {
+        header.addEventListener('click', (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            const sfId = header.dataset.id || header.closest('.subfolder-item')?.dataset.sfid;
+            const sf = allSubfolders.find(item => item.id === sfId);
+            if (!sf) return;
+
+            // Parent course/program payment must be approved before any subfolder opens.
+            if (!hasCourseContentAccess(course)) {
+                const parentProgram = course.programId ? allPrograms.find(p => p.id === course.programId) : null;
+                if (parentProgram && Number(parentProgram.price || 0) > 0 &&
+                    !approvedPrograms.has(parentProgram.id) && !approvedCourses.has(course.id)) {
+                    if (pendingPrograms[parentProgram.id] !== undefined) showProgramPendingMessage(parentProgram.id);
+                    else showLockedProgramMessage(parentProgram.id);
+                } else if (pendingPurchases[course.id] !== undefined) {
+                    showPendingPaymentModal(course);
+                } else {
+                    openPaymentPage(course, 'course');
+                }
+                return;
+            }
+
+            // Separately priced subfolders also stay closed until approved.
+            if (Number(sf.price || 0) > 0 && !approvedSubfolders.has(sf.id)) {
+                if (pendingSubfolders[sf.id] !== undefined) showPendingPaymentModal(sf);
+                else openPaymentPage(sf, 'subfolder');
+                return;
+            }
+
             const content = header.nextElementSibling;
             const chevron = header.querySelector('.fa-chevron-down');
+            if (!content) return;
             content.classList.toggle('show');
-            chevron.classList.toggle('open');
+            if (chevron) chevron.classList.toggle('open');
         });
     });
 
@@ -17444,61 +17497,97 @@ function updatePromoCodeSection(item, itemType) {
     inputRow.style.display = applicable.some(p => p.promoCode && p.promoCode.trim()) ? 'flex' : 'none';
     section.style.display = 'block';
 
-    scopeEl.querySelectorAll('.student-apply-promo-btn').forEach(btn => {
-        btn.addEventListener('click', () => applyStudentPromotion(btn.dataset.promoId));
-    });
+    // Apply buttons are handled through delegated document-level click handling.
 }
 
 async function applyStudentPromotion(promoId) {
-    if (!selectedCourse || !currentUser) return;
-    const promo = (activePromotions || []).find(p => p.id === promoId);
-    if (!promo) return addNotification('warning', 'This promotion is no longer available. Refresh and try again.');
-    if (!isPromoForCurrentUser(promo)) return addNotification('warning', 'This promotion is not available for your account or has already been used.');
-    if (!promoAppliesToItem(promo, selectedCourse, selectedItemType)) return addNotification('warning', 'This promotion does not apply to this item.');
-    // The offer card's Apply button is sufficient for a promotion already
-    // displayed to this eligible student. The separate code box is an
-    // alternative way to find and apply the same offer.
-    if (promo.maxUsers > 0 && Number(promo.usageCount || 0) >= Number(promo.maxUsers)) return addNotification('warning', 'This promotion has reached its total usage limit.');
+    const item = selectedCourse || window._paymentItem || null;
+    const itemType = selectedItemType || window._paymentItemType || 'course';
+    const amountEl = document.getElementById('paymentAmountDisplay');
+    const titleEl = document.getElementById('paymentCourseTitle');
 
-    const original = Number(document.getElementById('paymentAmountDisplay')?.dataset.originalPrice || selectedCourse.price || 0);
+    if (!item || !currentUser || !amountEl || !titleEl) {
+        addNotification('warning', 'Open the payment page for a course or subfolder before applying a promotion.');
+        return false;
+    }
+
+    let promo = (activePromotions || []).find(p => String(p.id) === String(promoId));
+    if (!promo) {
+        try {
+            const snap = await get(ref(db, `promotions/${promoId}`));
+            const data = snap.val();
+            if (data) promo = { ...data, id: promoId };
+        } catch (error) {
+            console.warn('Could not refresh promotion:', error);
+        }
+    }
+
+    if (!promo) {
+        addNotification('warning', 'This promotion is no longer available. Refresh and try again.');
+        return false;
+    }
+    if (!isPromoForCurrentUser(promo)) {
+        addNotification('warning', 'This promotion is not available for your account or has already been used.');
+        return false;
+    }
+    if (!promoAppliesToItem(promo, item, itemType)) {
+        addNotification('warning', 'This promotion does not apply to this item.');
+        return false;
+    }
+    if (Number(promo.maxUsers || 0) > 0 &&
+        Number(promo.usageCount || 0) >= Number(promo.maxUsers)) {
+        addNotification('warning', 'This promotion has reached its total usage limit.');
+        return false;
+    }
+
+    const original = Math.max(0, Number(amountEl.dataset.originalPrice || item.price || 0));
     const discount = Math.min(original, Math.max(0, Number(computePromoDiscount(promo, original) || 0)));
+    if (original > 0 && discount <= 0) {
+        addNotification('warning', 'This promotion does not provide a discount for this item.');
+        return false;
+    }
+
     const finalAmount = Math.max(0, original - discount);
     window._activeAppliedPromoId = promo.id;
     window._activePromoDiscount = discount;
-    window._activePromoName = promo.name || '';
+    window._activePromoName = promo.name || 'Promotion';
     window._activePromoCode = promo.promoCode || '';
-    document.getElementById('paymentAmountDisplay').innerText = `ZMW ${finalAmount.toFixed(2)}`;
 
-    const title = document.getElementById('paymentCourseTitle');
-    const old = document.getElementById('appliedPromoSummary');
-    if (old) old.remove();
-    title.insertAdjacentHTML('beforeend', `<div id="appliedPromoSummary" style="margin-top:8px;padding:10px 12px;background:rgba(46,204,113,.10);border:1px solid rgba(46,204,113,.25);border-radius:12px;font-size:12px;color:var(--text);">
+    amountEl.textContent = `ZMW ${finalAmount.toFixed(2)}`;
+    document.getElementById('appliedPromoSummary')?.remove();
+    titleEl.insertAdjacentHTML('beforeend', `<div id="appliedPromoSummary" style="margin-top:8px;padding:10px 12px;background:rgba(46,204,113,.10);border:1px solid rgba(46,204,113,.25);border-radius:12px;font-size:12px;color:var(--text);">
         <strong style="color:var(--green);"><i class="fas fa-check-circle"></i> ${escapeHtml(promo.name || 'Promotion')} applied</strong><br>
         Original: <s>ZMW ${original.toFixed(2)}</s> · Discount: <strong style="color:var(--green);">− ZMW ${discount.toFixed(2)}</strong><br>
         <strong>Amount to pay: ZMW ${finalAmount.toFixed(2)}</strong>
     </div>`);
 
+    document.querySelectorAll('.student-apply-promo-btn').forEach(button => {
+        const selected = String(button.dataset.promoId) === String(promo.id);
+        button.textContent = selected ? 'Applied' : 'Apply';
+        button.disabled = selected;
+        button.style.opacity = selected ? '0.75' : '1';
+    });
+
     if (finalAmount <= 0 && original > 0) {
         addNotification('success', 'Promotion covers the full price. Activating your free access…');
-        const done = await autoEnrollViaFreePromo(selectedCourse, selectedItemType, promo);
+        const done = await autoEnrollViaFreePromo(item, itemType, promo);
         if (done) {
-            activePromotions = activePromotions.filter(p => p.id !== promo.id || !promoIsOncePerStudent(p));
+            activePromotions = (activePromotions || []).filter(p => p.id !== promo.id || !promoIsOncePerStudent(p));
             renderPromoBanner();
             showPage('home');
             selectedCourse = null;
             window._activeAppliedPromoId = null;
             window._activePromoDiscount = 0;
-        } else {
-            addNotification('danger', 'We could not activate the free promotion. Please try again or contact support.');
+            return true;
         }
-        return;
+        addNotification('danger', 'We could not activate the free promotion. Please try again or contact support.');
+        return false;
     }
+
     addNotification('success', `Promotion applied. You save ZMW ${discount.toFixed(2)}.`);
+    return true;
 }
 
-// =================================================================
-// ===== AUTO-ENROLL WHEN PROMO MAKES PRICE ZERO ===================
-// =================================================================
 function computeExpiresAtFromDuration(durationType, durationValue) {
     if (!durationType || durationType === 'lifetime' || !durationValue || durationValue <= 0) return null;
     const msPerUnit = {
@@ -17679,6 +17768,8 @@ async function checkAutoEnrollFreePromos() {
 function openPaymentPage(item, itemType = 'course') {
     selectedCourse = item;
     selectedItemType = itemType;
+    window._paymentItem = item;
+    window._paymentItemType = itemType;
 
     // Figure out the lecturer who owns this item
     let lecturerUid = item.lecturerId || '';
@@ -17759,14 +17850,39 @@ function showPaymentRequiredPopup(assessment) {
     });
 }
 
+// Delegated handler remains active when the payment/promotion HTML is rebuilt.
+document.addEventListener('click', async (event) => {
+    const button = event.target.closest('.student-apply-promo-btn');
+    if (!button) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (button.disabled) return;
+    button.disabled = true;
+    button.textContent = 'Applying…';
+    try {
+        const applied = await applyStudentPromotion(button.dataset.promoId);
+        if (!applied) {
+            button.disabled = false;
+            button.textContent = 'Apply';
+        }
+    } catch (error) {
+        console.error('Promotion apply failed:', error);
+        button.disabled = false;
+        button.textContent = 'Apply';
+        addNotification('danger', 'Could not apply this promotion. Please try again.');
+    }
+}, true);
+
 document.getElementById('applyPromoCodeBtn')?.addEventListener('click', async () => {
     const code = (document.getElementById('promoCodeInput')?.value || '').trim().toUpperCase();
     if (!code) return addNotification('warning', 'Please enter a promo code.');
     const promo = (activePromotions || []).find(p => String(p.promoCode || '').trim().toUpperCase() === code);
     if (!promo) return addNotification('danger', 'Invalid, expired, or already-used promo code.');
-    if (!selectedCourse) return addNotification('warning', 'Select an item before applying a promotion.');
+    const checkoutItem = selectedCourse || window._paymentItem;
+    const checkoutType = selectedItemType || window._paymentItemType || 'course';
+    if (!checkoutItem) return addNotification('warning', 'Select an item before applying a promotion.');
     if (!isPromoForCurrentUser(promo)) return addNotification('warning', 'This promo code is not available for your account or has already been used.');
-    if (!promoAppliesToItem(promo, selectedCourse, selectedItemType)) return addNotification('warning', 'This code is not valid for the selected item.');
+    if (!promoAppliesToItem(promo, checkoutItem, checkoutType)) return addNotification('warning', 'This code is not valid for the selected item.');
     await applyStudentPromotion(promo.id);
 });
 
