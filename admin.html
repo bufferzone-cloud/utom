@@ -7021,7 +7021,7 @@ body.dark-mode .popup-choice-btn {
                     <input type="text" id="newProgramName" placeholder="Program name *" required>
                 </div>
                 <div class="form-row">
-                    <input type="text" id="newProgramQualification" list="utomQualificationOptions" placeholder="Qualification / award *" required>
+                    <select id="newProgramQualification" required><option value="">Choose qualification *</option></select>
                     <datalist id="utomQualificationOptions"></datalist>
                 </div>
                 <div class="form-row">
@@ -9453,6 +9453,7 @@ body.dark-mode .popup-choice-btn {
 
         let currentAdmin = null;
         let programs = [];
+        let registrationSetup = {}; // Source of truth from registration.html: system/registrationSetup
         let videos = [],
             users = [],
             courses = [],
@@ -9708,6 +9709,7 @@ function formatAssessmentSchedule(ass) {
         const usersRef = ref(db, 'users');
         const coursesRef = ref(db, 'courses');
         const programsRef = ref(db, 'programs');
+        const registrationSetupRef = ref(db, 'system/registrationSetup');
         const subfoldersRef = ref(db, 'subfolders');
         const docsRef = ref(db, 'docs');
         const notificationsRef = ref(db, 'notifications');
@@ -9880,7 +9882,8 @@ function formatAssessmentSchedule(ass) {
                         const snapshots = await Promise.all([
                 get(usersRef),
                 get(coursesRef),
-                get(programsRef),                 // ← ADD THIS
+                get(programsRef),                 // learning-library programs
+                get(registrationSetupRef),        // registration fields, qualifications and academic structure
                 get(subfoldersRef),
                 get(videosRef),
                 get(docsRef),
@@ -9897,12 +9900,13 @@ function formatAssessmentSchedule(ass) {
                 get(assessmentFoldersRef)
             ]);
 
-            const [usersSn, coursesSn, programsSn, subSn, vidSn, docSn, promSn, popSn, notifSn, banSn, paySn, txSn, penSn, regSn, assSn,
+            const [usersSn, coursesSn, programsSn, registrationSetupSn, subSn, vidSn, docSn, promSn, popSn, notifSn, banSn, paySn, txSn, penSn, regSn, assSn,
                 respSn, foldersSn
             ] = snapshots;
             users = usersSn.val() ? Object.entries(usersSn.val()).map(([uid, d]) => ({ uid, ...d })) : [];
             courses = coursesSn.val() ? Object.entries(coursesSn.val()).map(([id, d]) => ({ id, ...d })) : [];
             programs = programsSn.val() ? Object.entries(programsSn.val()).map(([id, d]) => ({ id, ...d })) : [];
+            registrationSetup = registrationSetupSn.val() || {};
             subfolders = subSn.val() ? Object.entries(subSn.val()).map(([id, d]) => ({ id, ...d })) : [];
             videos = vidSn.val() ? Object.entries(vidSn.val()).map(([id, d]) => ({ id, ...d })) : [];
             docs = docSn.val() ? Object.entries(docSn.val()).map(([id, d]) => ({ id, ...d })) : [];
@@ -11893,20 +11897,103 @@ function loadCommentsForVideo(videoId, onChange) {
         // =================================================================
 
 function profileField(user,keys){
- for(const key of keys){for(const path of [key,`custom.${key}`,`profile.${key}`,`student.${key}`,`registration.${key}`]){
-  const v=path.split('.').reduce((o,k)=>o&&o[k]!==undefined?o[k]:undefined,user);
-  if(v!==undefined&&v!==null&&String(v).trim()!=='')return String(v).trim();
- }}return '';
+ const roots=[user||{},user?.customFields||{}];
+ for(const root of roots){
+  for(const key of keys){
+   const v=root?.[key];
+   if(v!==undefined&&v!==null&&String(v).trim()!=='')return String(v).trim();
+  }
+ }
+ return '';
 }
-function userQualification(u){return profileField(u,['qualificationName','qualification','qualificationTitle','qualificationId','selectedQualification']);}
-function userCollege(u){return profileField(u,['collegeName','college','institutionName','institution','selectedCollege']);}
+function setupQualifications(){
+ const q=registrationSetup?.qualifications||{};
+ return Object.entries(q).map(([id,v])=>({id,...(typeof v==='string'?{name:v}:v)})).filter(x=>x&&x.enabled!==false).sort((a,b)=>(a.order||0)-(b.order||0));
+}
+function setupColleges(){
+ const c=registrationSetup?.colleges||{};
+ return Object.entries(c).map(([id,v])=>({id,...(typeof v==='string'?{name:v}:v)}));
+}
+function getUserAcademicProfile(u){
+ const cf=u?.customFields||{};
+ const collegeId=cf.collegeId||u?.collegeId||'';
+ const college=setupColleges().find(c=>c.id===collegeId)||null;
+ const collegeName=college?.name||college?.collegeName||college?.title||profileField(u,['collegeName','college','institutionName','institution','selectedCollege'])||'';
+ const programsObj=college?.programs||{};
+ const program=Object.entries(programsObj).map(([id,v])=>({id,...(typeof v==='string'?{name:v}:v)})).find(x=>x.id===(cf.programId||u?.programId))||null;
+ const programName=program?.name||program?.title||program?.programName||program?.program||cf.programName||profileField(u,['programName','program'])||'';
+ const rawQualification=cf.qualification||cf.qualificationName||u?.qualificationName||u?.qualification||'';
+ const qid=program?.qualificationId||cf.qualificationId||u?.qualificationId||(setupQualifications().some(x=>x.id===rawQualification)?rawQualification:'');
+ const q=setupQualifications().find(x=>x.id===qid||String(x.name||x.title||'').trim().toLowerCase()===String(rawQualification||'').trim().toLowerCase())||null;
+ const qualificationName=q?.name||q?.title||rawQualification||profileField(u,['qualificationTitle','selectedQualification'])||program?.level||cf.programLevel||'';
+ const intakeObj=college?.intakes||{};
+ const intake=Object.entries(intakeObj).map(([id,v])=>({id,...(typeof v==='string'?{name:v}:v)})).find(x=>x.id===(cf.intakeId||u?.intakeId));
+ const category=cf.category||cf.classId||u?.category||'';
+ const classCode=cf.classCode||((program?.code||program?.programCode)&&category?`${program.code||program.programCode}-${category}`:category);
+ return {collegeId,collegeName,qualificationId:qid,qualificationName,programId:cf.programId||u?.programId||'',programName,programCode:program?.code||program?.programCode||cf.programCode||'',classCategory:category,classCode,intakeId:cf.intakeId||'',intakeName:intake?.name||intake?.title||cf.intakeName||'',studyMode:cf.studyMode||u?.studyMode||'',year:cf.year||'',termInYear:cf.termInYear||'',cumulativeTerm:cf.cumulativeTerm||'',programLevel:program?.level||cf.programLevel||''};
+}
+function userQualification(u){return getUserAcademicProfile(u).qualificationName||profileField(u,['qualificationName','qualification','qualificationTitle'])||'';}
+function userCollege(u){return getUserAcademicProfile(u).collegeName||'';}
+function registrationFieldDefinitions(){
+ const configured=registrationSetup?.student?.fields||{};
+ return Object.entries(configured).map(([id,f])=>({id,...f})).filter(f=>f.enabled!==false).sort((a,b)=>(a.order||0)-(b.order||0));
+}
+function humanFieldLabel(key){
+ const f=registrationFieldDefinitions().find(x=>x.id===key);
+ if(f?.label)return f.label;
+ const labels={firstName:'First Name',middleName:'Middle Name',lastName:'Last Name',phone:'Phone Number',email:'Email Address',nrc:'NRC Number',studentId:'Student ID Number',profilePic:'Profile Picture',nrcFront:'NRC Front',nrcBack:'NRC Back',collegeId:'College',programId:'Program',category:'Class Category',classId:'Class Category',intakeId:'Intake',studyMode:'Study Mode',year:'Year',termInYear:'Term',cumulativeTerm:'Cumulative Term',programCode:'Programme Code',programName:'Programme Name',programLevel:'Programme Level',classCode:'Class Code',qualificationId:'Qualification ID',qualificationName:'Qualification'};
+ return labels[key]||key.replace(/([A-Z])/g,' $1').replace(/[_-]/g,' ').replace(/^./,c=>c.toUpperCase());
+}
 function refreshUserFilterOptions(){
- const q=[...new Set([...programs.map(p=>p.qualificationName||p.qualification||''),...users.map(userQualification)].map(x=>String(x||'').trim()).filter(Boolean))].sort();
- const c=[...new Set(users.map(userCollege).filter(Boolean))].sort();
+ const q=[...new Set([...setupQualifications().map(x=>x.name||x.title||''),...users.map(userQualification)].map(x=>String(x||'').trim()).filter(Boolean))].sort();
+ const c=[...new Set([...setupColleges().map(x=>x.name||x.collegeName||x.title||''),...users.map(userCollege)].map(x=>String(x||'').trim()).filter(Boolean))].sort();
  const dl=document.getElementById('utomQualificationOptions');if(dl)dl.innerHTML=q.map(x=>`<option value="${escapeHtml(x)}"></option>`).join('');
- const qf=document.getElementById('usersQualificationFilter');if(qf){const v=qf.value;qf.innerHTML='<option value="">All qualifications</option>'+q.map(x=>`<option>${escapeHtml(x)}</option>`).join('');qf.value=v;}
- const cf=document.getElementById('usersCollegeFilter');if(cf){const v=cf.value;cf.innerHTML='<option value="">All colleges</option>'+c.map(x=>`<option>${escapeHtml(x)}</option>`).join('');cf.value=v;}
- const pq=document.getElementById('promoQualificationTarget');if(pq){const v=pq.value;pq.innerHTML='<option value="">Choose qualification</option>'+q.map(x=>`<option>${escapeHtml(x)}</option>`).join('');pq.value=v;}
+ const qf=document.getElementById('usersQualificationFilter');if(qf){const v=qf.value;qf.innerHTML='<option value="">All qualifications</option>'+q.map(x=>`<option value="${escapeHtml(x)}">${escapeHtml(x)}</option>`).join('');qf.value=v;}
+ const cf=document.getElementById('usersCollegeFilter');if(cf){const v=cf.value;cf.innerHTML='<option value="">All colleges</option>'+c.map(x=>`<option value="${escapeHtml(x)}">${escapeHtml(x)}</option>`).join('');cf.value=v;}
+ const pq=document.getElementById('promoQualificationTarget');if(pq){const v=pq.value;pq.innerHTML='<option value="">Choose qualification</option>'+q.map(x=>`<option value="${escapeHtml(x)}">${escapeHtml(x)}</option>`).join('');pq.value=v;}
+}
+function formatStudentValue(key,value){
+ if(value===null||value===undefined||value==='')return '<span style="color:#9aa0ad;">Not provided</span>';
+ if(typeof value==='object'){
+  return Object.entries(value).filter(([k])=>!/password|token|secret|credential|confirm/i.test(k)).map(([k,v])=>`<div style="margin:2px 0;"><b>${escapeHtml(humanFieldLabel(k))}:</b> ${formatStudentValue(k,v)}</div>`).join('')||'—';
+ }
+ const str=String(value);
+ if(/^https?:\/\//i.test(str)){
+  if(/\.(png|jpe?g|gif|webp|svg)(\?|$)/i.test(str))return `<a href="${escapeHtml(str)}" target="_blank" rel="noopener">View ${escapeHtml(humanFieldLabel(key))}</a>`;
+  return `<a href="${escapeHtml(str)}" target="_blank" rel="noopener">Open link</a>`;
+ }
+ return escapeHtml(str);
+}
+function buildStudentProfileRows(user){
+ const cf=user?.customFields||{};
+ const academic=getUserAcademicProfile(user);
+ const rows=[];
+ const add=(label,value)=>rows.push(`<tr><td style="padding:8px 10px;font-weight:700;vertical-align:top;width:38%;">${escapeHtml(label)}</td><td style="padding:8px 10px;word-break:break-word;">${value}</td></tr>`);
+ add('Qualification',formatStudentValue('qualificationName',academic.qualificationName||'Not resolved'));
+ add('College',formatStudentValue('collegeName',academic.collegeName));
+ add('Programme',formatStudentValue('programName',academic.programName));
+ add('Programme Code',formatStudentValue('programCode',academic.programCode));
+ add('Class Category',formatStudentValue('classCategory',academic.classCategory));
+ add('Class Code',formatStudentValue('classCode',academic.classCode));
+ add('Intake',formatStudentValue('intakeName',academic.intakeName||academic.intakeId));
+ add('Study Mode',formatStudentValue('studyMode',academic.studyMode));
+ add('Year',formatStudentValue('year',academic.year));
+ add('Term',formatStudentValue('termInYear',academic.termInYear));
+ add('Cumulative Term',formatStudentValue('cumulativeTerm',academic.cumulativeTerm));
+ const handled=new Set(['collegeId','programId','category','classId','intakeId','studyMode','year','termInYear','cumulativeTerm','programCode','programName','programLevel','classCode','qualificationId','qualificationName','password','confirmPassword']);
+ for(const f of registrationFieldDefinitions()){
+  if(!f||['password','confirmPassword'].includes(f.id)||['email','firstName','lastName','phone'].includes(f.id))continue;
+  const value=cf[f.id]!==undefined?cf[f.id]:(user?.[f.id]!==undefined?user[f.id]:undefined);
+  if(value!==undefined&&value!==null&&value!==''){add(f.label||humanFieldLabel(f.id),formatStudentValue(f.id,value));handled.add(f.id);}
+ }
+ // Include all additional custom registration fields, even if the form was later edited.
+ Object.entries(cf).forEach(([key,value])=>{
+  if(handled.has(key)||/password|token|secret|credential|confirm/i.test(key)||value===undefined||value===null||value==='')return;
+  add(humanFieldLabel(key),formatStudentValue(key,value));
+ });
+ // Include top-level profile properties that are part of the student signup payload.
+ [['firstName','First Name'],['middleName','Middle Name'],['lastName','Last Name'],['phone','Phone Number'],['email','Email Address']].forEach(([key,label])=>{if(user?.[key])add(label,formatStudentValue(key,user[key]));});
+ return rows.join('');
 }
         function renderUsers() {
             const container = document.getElementById('usersListContainer');
@@ -11914,12 +12001,10 @@ function refreshUserFilterOptions(){
             const qFilter=document.getElementById('usersQualificationFilter')?.value||'';
             const cFilter=document.getElementById('usersCollegeFilter')?.value||'';
             const usersWithBan = users.map(u => ({ ...u, banned: isUserBanned(u.uid), banInfo: getBanInfo(u.uid) }));
-            const filtered = usersWithBan.filter(u =>
-                (u.firstName || '').toLowerCase().includes(search) ||
-                (u.lastName || '').toLowerCase().includes(search) ||
-                (u.email || '').toLowerCase().includes(search) ||
-                (u.phone || '').toLowerCase().includes(search)
-            ).filter(u=>(!qFilter||userQualification(u)===qFilter)&&(!cFilter||userCollege(u)===cFilter));
+            const filtered = usersWithBan.filter(u => {
+                const haystack = [u.firstName,u.middleName,u.lastName,u.email,u.phone,u.uid,...Object.values(u.customFields||{}).filter(v=>typeof v!=='object')].join(' ').toLowerCase();
+                return !search || haystack.includes(search);
+            }).filter(u=>(!qFilter||userQualification(u)===qFilter)&&(!cFilter||userCollege(u)===cFilter));
             container.innerHTML = filtered.map(u => {
                 const name = `${u.firstName || ''} ${u.lastName || ''}`.trim() || 'User';
                 const email = u.email || 'No email';
@@ -12059,16 +12144,19 @@ document.getElementById('usersClearFilters')?.addEventListener('click',()=>{docu
                 ? `<tr><td style="padding:6px 10px;font-weight:600;">Ban Reason</td><td style="padding:6px 10px;color:#c62828;">${escapeHtml(banInfo?.reason || 'No reason provided')}</td></tr>`
                 : '';
 
-            const allDetailRows=Object.entries(user).filter(([k])=>!['uid','password','passwordHash','token','refreshToken'].includes(k)).map(([k,v])=>{
-                const val=(v&&typeof v==='object')?JSON.stringify(v,(key,value)=>/password|token|secret|credential/i.test(key)?undefined:value,2):String(v??'—');
-                return `<tr><td style="padding:7px 10px;font-weight:600;vertical-align:top;">${escapeHtml(k.replace(/([A-Z])/g,' $1').replace(/[_-]/g,' '))}</td><td style="padding:7px 10px;white-space:pre-wrap;word-break:break-word;">${escapeHtml(val)}</td></tr>`;
-            }).join('');
+            const academicRows=buildStudentProfileRows(user);
             document.getElementById('userModalTable').innerHTML = `
-            <tr><td style="padding:7px 10px;font-weight:600;">Account status</td><td style="padding:7px 10px;">${isBanned?'Banned':'Active'}</td></tr>
-            <tr><td style="padding:7px 10px;font-weight:600;">Qualification</td><td style="padding:7px 10px;">${escapeHtml(userQualification(user)||'Not provided')}</td></tr>
-            <tr><td style="padding:7px 10px;font-weight:600;">College</td><td style="padding:7px 10px;">${escapeHtml(userCollege(user)||'Not provided')}</td></tr>
-            ${banReasonRow}${allDetailRows}
-            <tr><td style="padding:7px 10px;font-weight:600;">Courses Enrolled</td><td style="padding:7px 10px;">${coursesHtml}</td></tr>`;
+            <tr><td style="padding:7px 10px;font-weight:700;">Account status</td><td style="padding:7px 10px;">${isBanned?'Banned':'Active'}</td></tr>
+            ${banReasonRow}
+            <tr><td colspan="2" style="padding:10px;background:#fff8ed;font-weight:800;color:#9a681a;">Academic Information</td></tr>
+            ${academicRows}
+            <tr><td colspan="2" style="padding:10px;background:#f4f6fa;font-weight:800;">Registration & Personal Details</td></tr>
+            <tr><td style="padding:8px 10px;font-weight:700;">Email</td><td style="padding:8px 10px;">${formatStudentValue('email',user.email)}</td></tr>
+            <tr><td style="padding:8px 10px;font-weight:700;">First Name</td><td style="padding:8px 10px;">${formatStudentValue('firstName',user.firstName)}</td></tr>
+            <tr><td style="padding:8px 10px;font-weight:700;">Last Name</td><td style="padding:8px 10px;">${formatStudentValue('lastName',user.lastName)}</td></tr>
+            <tr><td style="padding:8px 10px;font-weight:700;">Phone</td><td style="padding:8px 10px;">${formatStudentValue('phone',user.phone)}</td></tr>
+            <tr><td colspan="2" style="padding:10px;background:#f4f6fa;font-weight:800;">Enrolled Courses</td></tr>
+            <tr><td colspan="2" style="padding:8px 10px;">${coursesHtml}</td></tr>`;
             modal.classList.add('open');
             modal.dataset.uid = user.uid;
             document.getElementById('userModalBanBtn').onclick = async () => {
@@ -16950,7 +17038,7 @@ function openBulkAssignProgramModal() {
 function fillPromoTargetLists(){
  const fill=(id,items,label,placeholder)=>{const el=document.getElementById(id);if(!el)return;const old=el.value;el.innerHTML=`<option value="">${placeholder}</option>`+items.map(x=>`<option value="${x.id}">${escapeHtml(label(x))}</option>`).join('');if(old)el.value=old;};
  fill('promoAudienceRegister',registers,r=>r.name||'Register','Choose register');
- fill('promoProgramTarget',programs,p=>`${p.qualificationName||p.qualification||'Unclassified'} · ${p.name}`,'Choose program');
+ fill('promoProgramTarget',programs,p=>`${programQualificationName(p)} · ${p.name}`,'Choose program');
  fill('promoCourseTarget',courses,c=>`${programs.find(p=>p.id===c.programId)?.name||'Unassigned'} · ${c.name}`,'Choose course');
  fill('promoSubfolderTarget',subfolders,sf=>`${courses.find(c=>c.id===sf.courseId)?.name||'Course'} · ${sf.name}`,'Choose subfolder');
  refreshUserFilterOptions();
@@ -17606,13 +17694,18 @@ function renderAdminHome() {
     updateDashboard();
 }
 
+function programQualificationName(p){
+ const q=setupQualifications().find(x=>x.id===p?.qualificationId);
+ return q?.name||p?.qualificationName||p?.qualification||'Unclassified';
+}
+
 // Admin programs list section
 function renderProgramsList() {
     const container=document.getElementById('programsListContainer'); if(!container)return;
     if(!programs.length){container.innerHTML='<div style="text-align:center;padding:24px;color:#8b8fa3;">No programs yet. Create one above.</div>';return;}
     const groups={};
-    [...programs].sort((a,b)=>(a.qualificationName||a.qualification||'Unclassified').localeCompare(b.qualificationName||b.qualification||'Unclassified')).forEach(p=>{
-        const q=(p.qualificationName||p.qualification||'Unclassified').trim();
+    [...programs].sort((a,b)=>(programQualificationName(a)).localeCompare(programQualificationName(b))).forEach(p=>{
+        const q=programQualificationName(p);
         (groups[q] ||= []).push(p);
     });
     container.innerHTML=Object.entries(groups).map(([q,items])=>`<section class="form-card" style="margin-bottom:14px;">
@@ -17786,6 +17879,19 @@ function renderCourseView(courseId) {
     });
 }
 
+function qualificationSelectOptions(selectedId='', selectedName=''){
+ const list=setupQualifications();
+ const selected=list.find(q=>q.id===selectedId||String(q.name||'').toLowerCase()===String(selectedName||'').toLowerCase());
+ return '<option value="">Choose qualification *</option>'+list.map(q=>`<option value="${escapeHtml(q.id)}" ${selected&&selected.id===q.id?'selected':''}>${escapeHtml(q.name||q.title||q.id)}</option>`).join('');
+}
+function refreshProgramQualificationSelect(){
+ const el=document.getElementById('newProgramQualification');
+ if(!el)return;
+ const old=el.value;
+ el.innerHTML=qualificationSelectOptions(old, '');
+ if(old)el.value=old;
+}
+
 // Program edit modal
 function openProgramEditModal(programId) {
     const p = programs.find(x => x.id === programId);
@@ -17807,7 +17913,7 @@ function openProgramEditModal(programId) {
                 </div>
                 <div class="form-row">
                     <label style="font-weight:600;font-size:11px;min-width:90px;">Qualification</label>
-                    <input type="text" id="epQualification" list="utomQualificationOptions" value="${escapeHtml(p.qualificationName || p.qualification || '')}" required>
+                    <select id="epQualification" required>${qualificationSelectOptions(p.qualificationId,p.qualificationName || p.qualification || '')}</select>
                 </div>
                 <div class="form-row">
                     <label style="font-weight:600;font-size:11px;min-width:90px;">Price Type</label>
@@ -17877,7 +17983,8 @@ function openProgramEditModal(programId) {
         try {
             await update(ref(db, `programs/${programId}`), {
                 name: modal.querySelector('#epName').value.trim(),
-                qualificationName: modal.querySelector('#epQualification').value.trim(),
+                qualificationId: modal.querySelector('#epQualification').value,
+                qualificationName: setupQualifications().find(q=>q.id===modal.querySelector('#epQualification').value)?.name || '',
                 price,
                 durationType: modal.querySelector('#epDurationType').value,
                 durationValue: parseInt(modal.querySelector('#epDurationValue').value) || 0,
@@ -17899,6 +18006,7 @@ function setupProgramCreationForm() {
     if (form.dataset.wired === '1') return;   // ← ADD THIS GUARD
     form.dataset.wired = '1';                  // ← ADD THIS GUARD
 
+    refreshProgramQualificationSelect();
     const priceTypeSel = document.getElementById('newProgramPriceType');
     priceTypeSel.addEventListener('change', function() {
         document.getElementById('newProgramPrice').style.display = this.value === 'paid' ? 'block' : 'none';
@@ -17940,17 +18048,20 @@ function setupProgramCreationForm() {
         const durationValue = parseInt(document.getElementById('newProgramDurationValue').value) || 0;
         const imageUrl = document.getElementById('newProgramImageUrl').value || null;
         const description = document.getElementById('newProgramDescription').value.trim();
-        const qualificationName = document.getElementById('newProgramQualification').value.trim();
-        if (!qualificationName) return showToast('Enter the qualification for this program.', 'error');
+        const qualificationId = document.getElementById('newProgramQualification').value;
+        const selectedQualification = setupQualifications().find(q=>q.id===qualificationId);
+        const qualificationName = selectedQualification?.name || '';
+        if (!qualificationId || !qualificationName) return showToast('Choose a qualification from Registration Setup first.', 'error');
 
         try {
             const r = push(programsRef);
             await set(r, {
-                name, qualificationName, price, durationType, durationValue, imageUrl, description,
+                name, qualificationId, qualificationName, price, durationType, durationValue, imageUrl, description,
                 createdAt: Date.now()
             });
             showToast('Program created!', 'success');
             form.reset();
+            refreshProgramQualificationSelect();
             document.getElementById('newProgramPrice').style.display = 'none';
             document.getElementById('newProgramImageUrl').value = '';
             document.getElementById('newProgramImagePreviewImg').style.display = 'none';
@@ -18023,6 +18134,14 @@ updateCourseSelects = function () {
                     console.error('Error in assessmentFolders listener:', err);
                 }
             }, (err) => console.error('assessmentFolders listener error:', err));
+
+            onValue(registrationSetupRef, (snap) => {
+    registrationSetup = snap.val() || {};
+    refreshUserFilterOptions();
+    renderUsers();
+    renderProgramsList();
+    fillPromoTargetLists();
+});
 
             onValue(programsRef, (snap) => {
     programs = snap.val() ? Object.entries(snap.val()).map(([id, d]) => ({ id, ...d })) : [];
