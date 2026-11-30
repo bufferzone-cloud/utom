@@ -1621,7 +1621,100 @@
             .network-block-detected { padding: 12px 14px; }
             .network-block-detected-icon { width: 38px; height: 38px; font-size: 1rem; }
         }
-    </style>
+    
+
+/* ============================================================
+   QUALIFICATION-BASED PROGRAM SELECTION
+   Added without changing the existing UTOM visual language.
+   ============================================================ */
+.hier-block .qualification-intro {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 14px 16px;
+    margin: 4px 0 14px;
+    border: 1px solid rgba(245, 176, 66, .24);
+    border-radius: 16px;
+    background: linear-gradient(135deg, rgba(245, 176, 66, .11), rgba(255, 255, 255, .96));
+    color: #6e542d;
+    font-size: 11px;
+    line-height: 1.55;
+}
+.hier-block .qualification-intro > i {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    flex: 0 0 34px;
+    border-radius: 11px;
+    color: #a96b12;
+    background: rgba(245, 176, 66, .19);
+    font-size: 15px;
+}
+.hier-block .qualification-intro strong {
+    display: block;
+    color: #8d5c13;
+    font-size: 12px;
+    margin-bottom: 2px;
+}
+.hier-block .qualification-status {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin: 2px 0 12px;
+    padding: 10px 13px;
+    border-radius: 12px;
+    background: #f8f9fc;
+    border: 1px solid rgba(0, 0, 0, .045);
+    color: #777d8e;
+    font-size: 10px;
+    font-weight: 700;
+}
+.hier-block .qualification-status .status-count {
+    color: #986014;
+    background: rgba(245, 176, 66, .16);
+    border-radius: 30px;
+    padding: 4px 10px;
+    white-space: nowrap;
+}
+.hier-block [data-hier="qualification"] + i,
+.hier-block [data-hier="qualification"] ~ .skinned-trigger .skinned-icon {
+    color: #c47f1a;
+}
+.hier-block .qualification-empty {
+    padding: 14px;
+    border-radius: 13px;
+    background: #fff8ed;
+    border: 1px dashed rgba(196, 127, 26, .35);
+    color: #8d5c13;
+    font-size: 11px;
+    line-height: 1.5;
+    margin: 8px 0 12px;
+}
+.hier-block .qualification-empty i {
+    margin-right: 6px;
+}
+.hier-block .skinned-select[data-for="qualification"] .skinned-trigger {
+    border-color: rgba(245, 176, 66, .45);
+    box-shadow: 0 0 0 3px rgba(245, 176, 66, .055);
+}
+.hier-block .skinned-select[data-for="qualification"] .skinned-trigger:hover {
+    border-color: #e5a12e;
+}
+@media (max-width: 520px) {
+    .hier-block .qualification-intro {
+        padding: 12px;
+        gap: 9px;
+    }
+    .hier-block .qualification-status {
+        align-items: flex-start;
+    }
+}
+
+</style>
 </head>
 <body>
 
@@ -2145,8 +2238,9 @@
        ============================================================ */
     const SYSTEM_KEYS = ['email', 'password', 'confirmPassword'];
     const CORE_TOP_LEVEL_FIELDS = ['firstName', 'lastName', 'phone', 'email'];
-    const HIER_KEYS = ['college', 'program', 'class', 'intake', 'studyMode'];
+    const HIER_KEYS = ['qualification', 'college', 'program', 'class', 'intake', 'studyMode'];
     const HIER_VALUE_KEY = {
+        qualification: 'qualificationId',
         college: 'collegeId',
         program: 'programId',
         class: 'classId',
@@ -2170,6 +2264,7 @@
         nrcBack:    { id:'nrcBack',    label:'NRC Back',       type:'image',    required:true,  enabled:true, order:22 }
     };
     const FALLBACK_STUDENT_HIER = {
+        qualification: { id:'qualification', label:'Qualification', enabled:true, required:true, order:29 },
         college:   { id:'college',   label:'College',    enabled:true, required:true, order:30 },
         program:   { id:'program',   label:'Program',    enabled:true, required:true, order:31 },
         class:     { id:'class',     label:'Class',      enabled:true, required:true, order:32 },
@@ -2194,6 +2289,7 @@
     let REG = {
         student:  { fields: FALLBACK_STUDENT_FIELDS,  hierarchy: FALLBACK_STUDENT_HIER },
         lecturer: { fields: FALLBACK_LECTURER_FIELDS, hierarchy: FALLBACK_LECTURER_HIER },
+        qualifications: {},
         colleges: {}
     };
     let PENDING_USER = null;
@@ -2752,8 +2848,36 @@
     /* ============================================================
        NORMALISED DATA
        ============================================================ */
-    function getColleges() {
-        return toEntryList(REG.colleges).map(function(entry) {
+    function getQualifications() {
+        return toEntryList(REG.qualifications).map(function(entry) {
+            const id = entry[0];
+            const q = entry[1];
+            if (typeof q === 'string') return { id: id, name: q, enabled: true, order: 0, raw: { name: q } };
+            return {
+                id: q.id || id,
+                name: q.name || q.title || q.label || '',
+                enabled: q.enabled !== false,
+                order: parseInt(q.order) || 0,
+                raw: q
+            };
+        }).filter(function(q) {
+            return q.enabled && q.name;
+        }).sort(function(a, b) {
+            return a.order - b.order || a.name.localeCompare(b.name);
+        });
+    }
+
+    function getQualificationById(id) {
+        if (!id) return null;
+        const qualifications = getQualifications();
+        for (let i = 0; i < qualifications.length; i++) {
+            if (qualifications[i].id === id) return qualifications[i];
+        }
+        return null;
+    }
+
+    function getColleges(qualificationId) {
+        const colleges = toEntryList(REG.colleges).map(function(entry) {
             const id = entry[0];
             const c = entry[1];
             if (typeof c === 'string') {
@@ -2766,6 +2890,10 @@
                 raw: c
             };
         });
+        if (!qualificationId) return colleges;
+        return colleges.filter(function(college) {
+            return getProgramsOf(college, qualificationId).length > 0;
+        });
     }
 
     function getCollegeById(id) {
@@ -2777,9 +2905,9 @@
         return null;
     }
 
-    function getProgramsOf(college) {
+    function getProgramsOf(college, qualificationId) {
         if (!college) return [];
-        return toEntryList(college.raw && college.raw.programs).map(function(entry) {
+        const programs = toEntryList(college.raw && college.raw.programs).map(function(entry) {
             const id = entry[0];
             const p = entry[1];
             if (typeof p === 'string') {
@@ -2797,6 +2925,10 @@
                 defaultMaxStudents: parseInt(p.defaultMaxStudents) || 40,
                 raw: p
             };
+        });
+        if (!qualificationId) return programs;
+        return programs.filter(function(program) {
+            return program.raw && program.raw.qualificationId === qualificationId;
         });
     }
 
@@ -2907,15 +3039,26 @@
             REG.student.fields = (student.fields && Object.keys(student.fields).length > 0)
                 ? student.fields : FALLBACK_STUDENT_FIELDS;
             REG.student.hierarchy = (student.hierarchy && Object.keys(student.hierarchy).length > 0)
-                ? student.hierarchy : FALLBACK_STUDENT_HIER;
+                ? student.hierarchy : Object.assign({}, FALLBACK_STUDENT_HIER);
+            if (!REG.student.hierarchy.qualification) {
+                REG.student.hierarchy.qualification = {
+                    id: 'qualification',
+                    label: 'Qualification',
+                    enabled: true,
+                    required: true,
+                    order: 29
+                };
+            }
             REG.lecturer.fields = (lecturer.fields && Object.keys(lecturer.fields).length > 0)
                 ? lecturer.fields : FALLBACK_LECTURER_FIELDS;
             REG.lecturer.hierarchy = (lecturer.hierarchy && Object.keys(lecturer.hierarchy).length > 0)
                 ? lecturer.hierarchy : FALLBACK_LECTURER_HIER;
+            REG.qualifications = data.qualifications || {};
             REG.colleges = data.colleges || {};
 
             console.log('[UTOM v' + APP_VERSION + '] Config loaded:',
                 getColleges().length + ' college(s),',
+                getQualifications().length + ' qualification(s),',
                 Object.keys(REG.student.fields).length + ' student fields');
         } catch (err) {
             console.warn('[UTOM] Could not load Registration Setup:', err);
@@ -3106,6 +3249,20 @@
     /* ============================================================
        HIERARCHY OPTION BUILDERS
        ============================================================ */
+    function qualificationOptionsHTML(selectedId) {
+        const qualifications = getQualifications();
+        if (qualifications.length === 0) {
+            return '<option value="">-- No qualifications configured --</option>';
+        }
+        let html = '<option value="">-- Select Qualification --</option>';
+        qualifications.forEach(function(q) {
+            html += '<option value="' + escapeHtml(q.id) + '"' +
+                    (selectedId === q.id ? ' selected' : '') +
+                    '>' + escapeHtml(q.name) + '</option>';
+        });
+        return html;
+    }
+
     function collegeOptionsHTML(colleges, selectedId) {
         if (colleges.length === 0) {
             return '<option value="">-- No colleges configured yet --</option>';
@@ -3123,9 +3280,10 @@
         return html;
     }
 
-    function programOptionsHTML(college, selectedId) {
+    function programOptionsHTML(college, selectedId, qualificationId) {
+        if (qualificationId === '') return '<option value="">-- Select qualification first --</option>';
         if (!college) return '<option value="">-- Select college first --</option>';
-        const programs = getProgramsOf(college);
+        const programs = getProgramsOf(college, qualificationId);
         if (programs.length === 0) return '<option value="">-- No programs available --</option>';
         let html = '<option value="">-- Select program --</option>';
         programs.forEach(function(p) {
@@ -3252,12 +3410,41 @@
     function renderHierarchyBlock(role, values) {
         values = values || {};
         const hier = (REG[role] && REG[role].hierarchy) || {};
-        const colleges = getColleges();
+        const qualifications = getQualifications();
+        const selectedQualificationId = values.qualificationId || '';
 
         const isOn = function(k) { return !!(hier[k] && hier[k].enabled); };
         const isReq = function(k) { return !!(hier[k] && hier[k].required); };
 
+        const qualificationEnabled = role === 'student' && isOn('qualification');
+        const programQualificationFilter = qualificationEnabled ? selectedQualificationId : undefined;
+        const colleges = qualificationEnabled && !selectedQualificationId
+            ? [] : getColleges(selectedQualificationId);
         let html = '';
+
+        if (qualificationEnabled) {
+            html +=
+                '<div class="qualification-intro">' +
+                    '<i class="fas fa-award"></i>' +
+                    '<div><strong>Choose your qualification first</strong>' +
+                    'Your available colleges and programmes will be filtered automatically to match the qualification you select.</div>' +
+                '</div>';
+
+            html += selectWrap('qualification', isReq('qualification'),
+                qualificationOptionsHTML(selectedQualificationId),
+                'fa-certificate', 'Select Qualification');
+
+            if (qualifications.length > 0) {
+                html +=
+                    '<div class="qualification-status">' +
+                        '<span><i class="fas fa-filter"></i> Programme selection is qualification-specific</span>' +
+                        '<span class="status-count">' + qualifications.length + ' qualification level(s)</span>' +
+                    '</div>';
+            } else {
+                html += '<div class="qualification-empty"><i class="fas fa-info-circle"></i>' +
+                    'No qualifications are currently available. Please contact the administrator.</div>';
+            }
+        }
 
         if (colleges.length > 0) {
             if (isOn('college')) {
@@ -3269,7 +3456,7 @@
             if (isOn('program')) {
                 const college = getCollegeById(values.collegeId);
                 html += selectWrap('program', isReq('program'),
-                    programOptionsHTML(college, values.programId || ''),
+                    programOptionsHTML(college, values.programId || '', programQualificationFilter),
                     'fa-graduation-cap', 'Select Program');
                 html += '<div class="select-preview" data-preview="program"></div>';
             }
@@ -3318,6 +3505,12 @@
                     intakeOptionsHTML(college, values.intakeId || ''),
                     'fa-calendar-alt', 'Select Intake');
             }
+        } else if (qualificationEnabled && !selectedQualificationId) {
+            html += '<div class="qualification-empty"><i class="fas fa-hand-pointer"></i>' +
+                'Select your qualification above to see the colleges and programmes available at that level.</div>';
+        } else if (qualificationEnabled && selectedQualificationId) {
+            html += '<div class="qualification-empty"><i class="fas fa-book-open"></i>' +
+                'There are no colleges with programmes assigned to this qualification yet. Please choose another qualification or contact the administrator.</div>';
         } else if (isOn('college') || isOn('program') || isOn('class') || isOn('intake')) {
             html += '<div class="hier-hint"><i class="fas fa-info-circle"></i> ' +
                     'Enrollment options are not yet configured. You can proceed with registration; ' +
@@ -3475,6 +3668,7 @@
         const block = sel.closest('.hier-block');
         if (!block) return;
 
+        const qualificationSel = block.querySelector('[data-hier="qualification"]');
         const collegeSel = block.querySelector('[data-hier="college"]');
         const programSel = block.querySelector('[data-hier="program"]');
         const modeSel    = block.querySelector('[data-hier="studyMode"]');
@@ -3483,19 +3677,28 @@
         const classSel   = block.querySelector('[data-hier="class"]');
         const intakeSel  = block.querySelector('[data-hier="intake"]');
 
+        const selectedQualificationId = qualificationSel ? qualificationSel.value : undefined;
         const college = collegeSel ? getCollegeById(collegeSel.value) : null;
         const which = sel.dataset.hier;
 
-        if (which === 'college') {
-            if (programSel) programSel.innerHTML = programOptionsHTML(college, '');
-            if (intakeSel)  intakeSel.innerHTML  = intakeOptionsHTML(college, '');
-            if (yearSel)    yearSel.innerHTML    = yearOptionsHTML(null, '');
-            if (termSel)    termSel.innerHTML    = termOptionsHTML(null, '', '', '');
-            if (classSel)   classSel.innerHTML   = categoryOptionsHTML(null, '');
+        if (which === 'qualification') {
+            const filteredColleges = getColleges(sel.value);
+            if (collegeSel) collegeSel.innerHTML = collegeOptionsHTML(filteredColleges, '');
+            if (programSel) programSel.innerHTML = programOptionsHTML(null, '', sel.value);
+            if (intakeSel) intakeSel.innerHTML = '<option value="">-- Select college first --</option>';
+            if (yearSel) yearSel.innerHTML = yearOptionsHTML(null, '');
+            if (termSel) termSel.innerHTML = termOptionsHTML(null, '', '', '');
+            if (classSel) classSel.innerHTML = categoryOptionsHTML(null, '');
+        } else if (which === 'college') {
+            if (programSel) programSel.innerHTML = programOptionsHTML(college, '', selectedQualificationId);
+            if (intakeSel) intakeSel.innerHTML = intakeOptionsHTML(college, '');
+            if (yearSel) yearSel.innerHTML = yearOptionsHTML(null, '');
+            if (termSel) termSel.innerHTML = termOptionsHTML(null, '', '', '');
+            if (classSel) classSel.innerHTML = categoryOptionsHTML(null, '');
         } else if (which === 'program') {
             const program = getProgramById(college, sel.value);
-            if (yearSel)  yearSel.innerHTML  = yearOptionsHTML(program, '');
-            if (termSel)  termSel.innerHTML  = termOptionsHTML(program, '', '', '');
+            if (yearSel) yearSel.innerHTML = yearOptionsHTML(program, '');
+            if (termSel) termSel.innerHTML = termOptionsHTML(program, '', '', '');
             if (classSel) classSel.innerHTML = categoryOptionsHTML(program, '');
         } else if (which === 'studyMode') {
             const program = programSel ? getProgramById(college, programSel.value) : null;
@@ -3531,6 +3734,7 @@
 
     function getIconForKey(key) {
         const map = {
+            qualification: 'fa-certificate',
             college:   'fa-university',
             program:   'fa-graduation-cap',
             studyMode: 'fa-clock',
@@ -3554,6 +3758,7 @@
 
         const hierKey = select.dataset.hier || '';
         const labels = {
+            qualification: 'Select Qualification',
             college: 'Select College',
             program: 'Select Program',
             studyMode: 'Study Mode',
@@ -3954,6 +4159,11 @@
             }
         }
 
+        const selectedQualification = getQualificationById(out.qualificationId);
+        if (selectedQualification) {
+            out.qualificationName = selectedQualification.name;
+        }
+
         const college = getCollegeById(out.collegeId);
         const program = getProgramById(college, out.programId);
 
@@ -4048,7 +4258,12 @@
             if (isBlank(v)) missing.push({ kind: 'field', field: f });
         });
 
-        const colleges = getColleges();
+        if (hier.qualification && hier.qualification.enabled && hier.qualification.required &&
+            getQualifications().length > 0 && isBlank(custom.qualificationId)) {
+            missing.push({ kind: 'hier', key: 'qualificationId', hierKey: 'qualification', label: hier.qualification.label || 'Qualification' });
+        }
+
+        const colleges = getColleges(custom.qualificationId);
 
         if (hier.college && hier.college.enabled && hier.college.required &&
             colleges.length > 0 && isBlank(custom.collegeId)) {
@@ -4185,6 +4400,7 @@
         const needsHierarchy = missing.some(function(m) { return m.kind === 'hier'; });
         if (needsHierarchy) {
             const hierHtml = renderHierarchyBlock(role, {
+                qualificationId: custom.qualificationId || '',
                 collegeId: custom.collegeId || '',
                 programId: custom.programId || '',
                 category:  custom.category || '',
