@@ -3627,6 +3627,10 @@
         if (!block) return;
 
         const qualificationSel = block.querySelector('[data-hier="qualification"]');
+        // Always read the currently selected qualification in this form block.
+        // The previous handler referenced an undefined `qualificationId` when
+        // a college was selected, which stopped the program list from loading.
+        const qualificationId = qualificationSel ? qualificationSel.value : '';
         const collegeSel = block.querySelector('[data-hier="college"]');
         const programSel = block.querySelector('[data-hier="program"]');
         const modeSel    = block.querySelector('[data-hier="studyMode"]');
@@ -3654,8 +3658,16 @@
             if (termSel) termSel.innerHTML = termOptionsHTML(null, '', '', '');
             if (classSel) classSel.innerHTML = categoryOptionsHTML(null, '');
         } else if (which === 'college') {
-            if (programSel) programSel.innerHTML = programOptionsHTML(college, '', qualificationId);
-            if (intakeSel)  intakeSel.innerHTML  = intakeOptionsHTML(college, '');
+            if (programSel) {
+                programSel.value = '';
+                programSel.innerHTML = programOptionsHTML(college, '', qualificationId);
+                if (programSel._skinnedRefresh) programSel._skinnedRefresh();
+            }
+            if (intakeSel)  {
+                intakeSel.value = '';
+                intakeSel.innerHTML = intakeOptionsHTML(college, '');
+                if (intakeSel._skinnedRefresh) intakeSel._skinnedRefresh();
+            }
             if (yearSel)    yearSel.innerHTML    = yearOptionsHTML(null, '');
             if (termSel)    termSel.innerHTML    = termOptionsHTML(null, '', '', '');
             if (classSel)   classSel.innerHTML   = categoryOptionsHTML(null, '');
