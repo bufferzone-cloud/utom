@@ -11311,29 +11311,67 @@ function promoIsOncePerStudent(p) {
     return p?.usageLimitPerUser !== false && p?.usageLimitPerUser !== 'multiple';
 }
 
-function isPromoForCurrentUser(p) {
+function _promoFindProgramForItem(item, itemType) {
+    if (!item) return null;
+    if (itemType === 'program') {
+        return allPrograms.find(p => String(p.id) === String(item.id)) || item;
+    }
+    let programId = item.programId || item.parentProgramId || '';
+    if (itemType === 'subfolder' && !programId && item.courseId) {
+        const parentCourse = allCourses.find(c => String(c.id) === String(item.courseId));
+        programId = parentCourse?.programId || parentCourse?.parentProgramId || '';
+    }
+    if (!programId && itemType === 'course') programId = item.program || '';
+    return allPrograms.find(p => String(p.id) === String(programId)) ||
+        (programId ? { id: programId, name: String(programId) } : null);
+}
+
+function _promoProgramMatchesStudent(p, studentProgramId) {
+    const wanted = String(p.targetProgramId || p.targetScopeId || '').trim();
+    if (!wanted) return false;
+    if (String(wanted) === String(studentProgramId || '')) return true;
+    const target = allPrograms.find(x => String(x.id) === wanted);
+    const studentValue = String(studentProgramId || '').trim().toLowerCase();
+    return !!(target && studentValue &&
+        [target.name, target.code, target.programCode].filter(Boolean)
+            .some(v => String(v).trim().toLowerCase() === studentValue));
+}
+
+function isPromoForCurrentUser(p, item = null, itemType = '') {
     if (!currentUser || !p) return false;
     const scope = p.targetScopeType || p.targetType || 'all';
     const custom = userData?.customFields || {};
     const qualificationId = custom.qualificationId || studentQualificationContextCache?.qualificationId || '';
-    const programId = custom.programId || studentQualificationContextCache?.programId || '';
+    const studentProgramId = custom.programId || userData?.programId ||
+        studentQualificationContextCache?.programId || '';
 
     if (p.targetType === 'selected' || scope === 'students') {
-        if (!(p.targetUserIds || []).includes(currentUser.uid)) return false;
+        if (!(p.targetUserIds || []).map(String).includes(String(currentUser.uid))) return false;
     } else if (p.targetType === 'register' || scope === 'register') {
         if (!(p.targetRegisterIds || []).some(rid => userRegisterIds.has(rid)) &&
             !userRegisterIds.has(p.targetScopeId || '')) return false;
     } else if (scope === 'qualification') {
         const wanted = p.targetQualification || p.targetScopeId || '';
-        if (!wanted || String(wanted) !== String(qualificationId) &&
-            String(wanted).toLowerCase() !== String(studentQualificationContextCache?.qualificationName || '').toLowerCase()) return false;
+        if (!wanted || (String(wanted) !== String(qualificationId) &&
+            String(wanted).toLowerCase() !== String(studentQualificationContextCache?.qualificationName || '').toLowerCase())) return false;
     } else if (scope === 'program') {
-        const wanted = p.targetProgramId || p.targetScopeId || '';
-        if (!wanted || String(wanted) !== String(programId)) return false;
+        // A program-targeted promotion is scoped to the selected program's
+        // checkout and its learning content. On checkout, resolve the actual
+        // program from the program/course/subfolder being purchased.
+        if (item) {
+            const targetProgram = _promoFindProgramForItem(item, itemType);
+            if (!targetProgram || String(targetProgram.id) !== String(p.targetProgramId || p.targetScopeId || '')) return false;
+        } else if (studentProgramId && !_promoProgramMatchesStudent(p, studentProgramId)) {
+            return false;
+        } else if (!studentProgramId) {
+            // Do not hide a valid program offer banner when the profile stores
+            // the programme as a name/code rather than an ID. Item-level
+            // matching is enforced again before the discount is applied.
+        }
+    } else if (scope === 'course' || scope === 'subfolder') {
+        // These are item-target scopes and are checked in promoAppliesToItem().
     } else if (scope === 'all' || p.targetType === 'all' || !scope) {
         // Promotion is available to all students.
-    } else if (scope === 'course' || scope === 'subfolder') {
-        // Item targeting is checked in promoAppliesToItem(), not against the student.
     } else if (p.targetType !== 'all') {
         return false;
     }
@@ -11347,14 +11385,55 @@ function promoAppliesToItem(p, item, itemType) {
     const targetScope = p.targetScopeType || '';
     const targetCourse = p.targetCourseId || (targetScope === 'course' ? p.targetScopeId : '') || '';
     const targetSubfolder = p.targetSubfolderId || (targetScope === 'subfolder' ? p.targetScopeId : '') || '';
+    const targetProgram = p.targetProgramId || (targetScope === 'program' ? p.targetScopeId : '') || '';
 
     if (p.applicableTo === 'courses' && itemType !== 'course') return false;
     if (p.applicableTo === 'subfolders' && itemType !== 'subfolder') return false;
-    if (p.applicableTo === 'specific-course' && item.id !== p.applicableCourseId) return false;
-    if (p.applicableTo === 'specific-subfolder' && item.id !== p.applicableSubfolderId) return false;
-    if (targetCourse && (itemType !== 'course' || item.id !== targetCourse)) return false;
-    if (targetSubfolder && (itemType !== 'subfolder' || item.id !== targetSubfolder)) return false;
+    if (p.applicableTo === 'specific-course' && (itemType !== 'course' || String(item.id) !== String(p.applicableCourseId))) return false;
+    if (p.applicableTo === 'specific-subfolder' && (itemType !== 'subfolder' || String(item.id) !== String(p.applicableSubfolderId))) return false;
+
+    if (targetProgram) {
+        const actualProgram = _promoFindProgramForItem(item, itemType);
+        if (!actualProgram || String(actualProgram.id) !== String(targetProgram)) return false;
+    }
+    if (targetCourse && (itemType !== 'course' || String(item.id) !== String(targetCourse))) return false;
+    if (targetSubfolder && (itemType !== 'subfolder' || String(item.id) !== String(targetSubfolder))) return false;
     return true;
+}
+
+function getPromoTargetDescription(p) {
+    const scope = p.targetScopeType || p.targetType || 'all';
+    const programId = p.targetProgramId || (scope === 'program' ? p.targetScopeId : '');
+    const courseId = p.targetCourseId || (scope === 'course' ? p.targetScopeId : '') ||
+        (p.applicableTo === 'specific-course' ? p.applicableCourseId : '');
+    const subfolderId = p.targetSubfolderId || (scope === 'subfolder' ? p.targetScopeId : '') ||
+        (p.applicableTo === 'specific-subfolder' ? p.applicableSubfolderId : '');
+    const program = programId ? allPrograms.find(x => String(x.id) === String(programId)) : null;
+    const course = courseId ? allCourses.find(x => String(x.id) === String(courseId)) : null;
+    const subfolder = subfolderId ? allSubfolders.find(x => String(x.id) === String(subfolderId)) : null;
+    const parts = [];
+
+    const parentProgramId = course?.programId ||
+        (subfolder ? allCourses.find(x => String(x.id) === String(subfolder.courseId))?.programId : '') || '';
+    const resolvedProgramId = programId || parentProgramId;
+    const resolvedProgram = resolvedProgramId
+        ? allPrograms.find(x => String(x.id) === String(resolvedProgramId)) : null;
+    if (resolvedProgramId) parts.push(`Program: ${resolvedProgram?.name || 'Selected program'}`);
+
+    if (courseId) parts.push(`Course: ${course?.name || 'Selected course'}`);
+    if (subfolderId) {
+        const parent = subfolder ? allCourses.find(x => String(x.id) === String(subfolder.courseId)) : null;
+        parts.push(`Subfolder: ${parent ? parent.name + ' › ' : ''}${subfolder?.name || 'Selected subfolder'}`);
+    }
+
+    if (!courseId && !subfolderId) {
+        if (p.applicableTo === 'courses') parts.push('All courses');
+        else if (p.applicableTo === 'subfolders') parts.push('All subfolders');
+        else if (p.applicableTo === 'specific-course') parts.push(`Course: ${course?.name || 'Selected course'}`);
+        else if (p.applicableTo === 'specific-subfolder') parts.push(`Subfolder: ${subfolder?.name || 'Selected subfolder'}`);
+        else if (!parts.length) parts.push('All courses and subfolders');
+    }
+    return parts.join(' · ');
 }
 
 function computePromoDiscount(p, originalPrice) {
@@ -11758,33 +11837,27 @@ function renderPromoBanner() {
     const wrap = document.getElementById('promoBannerContainer');
     if (!wrap) return;
 
-    const mine = activePromotions.filter(isPromoForCurrentUser);
+    const mine = (activePromotions || []).filter(p => isPromoForCurrentUser(p));
     if (mine.length === 0) { wrap.innerHTML = ''; return; }
 
     wrap.innerHTML = mine.map(p => {
         const isFree = p.type === 'free';
-        const headline = isFree ? '🎁 FREE ACCESS!' : `💸 ${p.discountValue}${p.discountType === 'percentage' ? '%' : ' ZMW'} OFF`;
-        const scope = p.applicableTo === 'all' ? 'Courses & Subfolders'
-                    : p.applicableTo === 'courses' ? 'All Courses'
-                    : 'All Subfolders';
+        const headline = isFree ? '🎁 FREE ACCESS!' :
+            `💸 ${p.discountValue}${p.discountType === 'percentage' ? '%' : ' ZMW'} OFF`;
+        const scope = getPromoTargetDescription(p);
         const codeLine = p.promoCode
-            ? `<div style="font-size:11px;margin-top:3px;color:rgba(255,255,255,0.9);">Use code <strong style="background:rgba(255,255,255,0.25);padding:1px 8px;border-radius:20px;">${escapeHtml(p.promoCode)}</strong></div>`
-            : '';
-        const endLine = p.endDate ? `<div style="font-size:10px;margin-top:2px;color:rgba(255,255,255,0.75);">Ends ${new Date(p.endDate).toLocaleDateString()}</div>` : '';
+            ? `<div style="font-size:11px;margin-top:3px;color:rgba(255,255,255,0.95);">Use code <strong style="background:rgba(255,255,255,0.25);padding:1px 8px;border-radius:20px;">${escapeHtml(p.promoCode)}</strong></div>`
+            : '<div style="font-size:10px;margin-top:3px;color:rgba(255,255,255,0.9);">Select this offer at checkout to apply it</div>';
+        const endLine = p.endDate
+            ? `<div style="font-size:10px;margin-top:2px;color:rgba(255,255,255,0.75);">Ends ${new Date(p.endDate).toLocaleDateString()}</div>` : '';
         return `
-            <div class="promo-banner" style="
-                background:linear-gradient(135deg,#d4952a,#f5b042,#ff6b00);
-                color:#fff;padding:12px 16px;border-radius:16px;
-                margin-bottom:10px;box-shadow:0 6px 22px rgba(245,176,66,0.30);
-                position:relative;overflow:hidden;">
+            <div class="promo-banner" style="background:linear-gradient(135deg,#d4952a,#f5b042,#ff6b00);color:#fff;padding:12px 16px;border-radius:16px;margin-bottom:10px;box-shadow:0 6px 22px rgba(245,176,66,0.30);position:relative;overflow:hidden;">
                 <div style="position:absolute;right:-20px;top:-20px;font-size:80px;opacity:0.12;">🎉</div>
                 <div style="font-size:15px;font-weight:900;letter-spacing:-0.3px;">${headline}</div>
-                <div style="font-size:12px;font-weight:700;margin-top:2px;">${escapeHtml(p.name)}</div>
-                <div style="font-size:11px;margin-top:2px;color:rgba(255,255,255,0.85);">Valid on ${scope}</div>
-                ${codeLine}
-                ${endLine}
-            </div>
-        `;
+                <div style="font-size:12px;font-weight:700;margin-top:2px;">${escapeHtml(p.name || 'Student promotion')}</div>
+                <div style="font-size:11px;margin-top:5px;color:rgba(255,255,255,0.95);"><strong>Valid for:</strong> ${escapeHtml(scope)}</div>
+                ${codeLine}${endLine}
+            </div>`;
     }).join('');
 }
 
@@ -17461,15 +17534,17 @@ function updatePromoCodeSection(item, itemType) {
     window._activePromoName = '';
     window._activePromoCode = '';
 
-    if (!item || !['course', 'subfolder'].includes(itemType)) {
+    if (!item || !['program', 'course', 'subfolder'].includes(itemType)) {
         section.style.display = 'none';
         return;
     }
 
     const applicable = (activePromotions || []).filter(p =>
-        isPromoForCurrentUser(p) && promoAppliesToItem(p, item, itemType)
+        isPromoForCurrentUser(p, item, itemType) && promoAppliesToItem(p, item, itemType)
     );
     if (!applicable.length) {
+        scopeEl.innerHTML = '';
+        inputRow.style.display = 'none';
         section.style.display = 'none';
         return;
     }
@@ -17477,27 +17552,28 @@ function updatePromoCodeSection(item, itemType) {
     const cards = applicable.map(p => {
         const discountText = p.type === 'free' ? 'FREE ACCESS' :
             (p.discountType === 'percentage' ? `${Number(p.discountValue || 0)}% OFF` : `ZMW ${Number(p.discountValue || 0).toFixed(2)} OFF`);
-        const codeText = p.promoCode ? `<span style="font-size:11px;color:var(--text-secondary);">Code: <strong>${escapeHtml(p.promoCode)}</strong></span>` :
-            '<span style="font-size:11px;color:var(--green);">No code required</span>';
+        const codeText = p.promoCode
+            ? `<span style="font-size:11px;color:var(--text-secondary);">Code: <strong>${escapeHtml(p.promoCode)}</strong></span>`
+            : '<span style="font-size:11px;color:var(--green);">No code required — tap Apply</span>';
         const onceText = promoIsOncePerStudent(p) ? 'One-time use per student' : 'Multiple uses allowed';
         return `<div class="student-promo-offer" data-promo-id="${escapeHtml(p.id)}" style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px;margin-top:8px;border:1px solid rgba(245,176,66,.35);border-radius:14px;background:var(--card-bg);box-shadow:var(--shadow-sm);">
             <div style="min-width:0;flex:1;">
                 <div style="font-size:13px;font-weight:800;color:var(--text);">${escapeHtml(p.name || 'Student promotion')}</div>
                 <div style="font-size:15px;font-weight:900;color:var(--gold-dark);margin:2px 0;">${escapeHtml(discountText)}</div>
                 ${codeText}<div style="font-size:10px;color:var(--text-secondary);margin-top:3px;">${onceText}</div>
+                <div style="font-size:10px;color:var(--text-secondary);margin-top:3px;">${escapeHtml(getPromoTargetDescription(p))}</div>
             </div>
             <button type="button" class="student-apply-promo-btn" data-promo-id="${escapeHtml(p.id)}" style="flex-shrink:0;border:0;border-radius:30px;padding:9px 16px;background:linear-gradient(135deg,var(--gold),var(--orange));color:#fff;font-size:12px;font-weight:800;cursor:pointer;">Apply</button>
         </div>`;
     }).join('');
 
     scopeEl.innerHTML = `<div style="background:linear-gradient(135deg,rgba(245,176,66,.10),rgba(255,107,0,.04));padding:11px 12px;border-radius:14px;border-left:3px solid var(--gold);">
-        <div style="font-weight:900;color:var(--gold-dark);font-size:12px;margin-bottom:5px;"><i class="fas fa-tags"></i> Offers available for this item</div>
-        <div style="font-size:11px;color:var(--text-secondary);margin-bottom:5px;">Choose an offer below, or enter its code and press Apply. Only one promotion can be used per purchase.</div>
+        <div style="font-weight:900;color:var(--gold-dark);font-size:12px;margin-bottom:5px;"><i class="fas fa-tags"></i> Promotions available for ${escapeHtml(item.name || (itemType === 'program' ? 'this program' : 'this item'))}</div>
+        <div style="font-size:11px;color:var(--text-secondary);margin-bottom:5px;">Tap Apply on an offer, or enter its promo code below. Only one promotion can be used per purchase.</div>
         ${cards}</div>`;
-    inputRow.style.display = applicable.some(p => p.promoCode && p.promoCode.trim()) ? 'flex' : 'none';
+    const hasCode = applicable.some(p => p.promoCode && String(p.promoCode).trim());
+    inputRow.style.display = hasCode ? 'flex' : 'none';
     section.style.display = 'block';
-
-    // Apply buttons are handled through delegated document-level click handling.
 }
 
 async function applyStudentPromotion(promoId) {
@@ -17507,7 +17583,7 @@ async function applyStudentPromotion(promoId) {
     const titleEl = document.getElementById('paymentCourseTitle');
 
     if (!item || !currentUser || !amountEl || !titleEl) {
-        addNotification('warning', 'Open the payment page for a course or subfolder before applying a promotion.');
+        addNotification('warning', 'Open the payment page for a program, course, or subfolder before applying a promotion.');
         return false;
     }
 
@@ -17526,7 +17602,7 @@ async function applyStudentPromotion(promoId) {
         addNotification('warning', 'This promotion is no longer available. Refresh and try again.');
         return false;
     }
-    if (!isPromoForCurrentUser(promo)) {
+    if (!isPromoForCurrentUser(promo, item, itemType)) {
         addNotification('warning', 'This promotion is not available for your account or has already been used.');
         return false;
     }
@@ -17614,9 +17690,13 @@ async function autoEnrollViaFreePromo(item, itemType, promo) {
 
     // Skip if already enrolled or pending
     const isSub = itemType === 'subfolder';
+    const isProgram = itemType === 'program';
     if (isSub) {
         if (approvedSubfolders.has(item.id)) return false;
         if (pendingSubfolders[item.id] !== undefined) return false;
+    } else if (isProgram) {
+        if (approvedPrograms.has(item.id)) return false;
+        if (pendingPrograms[item.id] !== undefined) return false;
     } else {
         if (approvedCourses.has(item.id)) return false;
         if (pendingPurchases[item.id] !== undefined) return false;
@@ -17632,7 +17712,7 @@ async function autoEnrollViaFreePromo(item, itemType, promo) {
 
     const record = {
         itemTitle:       item.name || 'Item',
-        itemType:        isSub ? 'subfolder' : 'course',
+        itemType:        isSub ? 'subfolder' : (isProgram ? 'program' : 'course'),
         amount:          0,
         originalAmount:  originalPrice,
         promoId:         promo.id,
@@ -17695,7 +17775,7 @@ function showAutoEnrollPopup(item, itemType, expiresAt) {
 
     document.getElementById('autoEnrollItemName').textContent = item.name || 'this item';
     document.getElementById('autoEnrollItemType').textContent =
-        itemType === 'subfolder' ? 'Subfolder' : 'Course';
+        itemType === 'subfolder' ? 'Subfolder' : (itemType === 'program' ? 'Program' : 'Course');
 
     let expiryText = '♾️ Lifetime access';
     if (expiresAt) {
@@ -17881,7 +17961,7 @@ document.getElementById('applyPromoCodeBtn')?.addEventListener('click', async ()
     const checkoutItem = selectedCourse || window._paymentItem;
     const checkoutType = selectedItemType || window._paymentItemType || 'course';
     if (!checkoutItem) return addNotification('warning', 'Select an item before applying a promotion.');
-    if (!isPromoForCurrentUser(promo)) return addNotification('warning', 'This promo code is not available for your account or has already been used.');
+    if (!isPromoForCurrentUser(promo, checkoutItem, checkoutType)) return addNotification('warning', 'This promo code is not available for your account or has already been used.');
     if (!promoAppliesToItem(promo, checkoutItem, checkoutType)) return addNotification('warning', 'This code is not valid for the selected item.');
     await applyStudentPromotion(promo.id);
 });
