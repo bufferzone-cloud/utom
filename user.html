@@ -16283,12 +16283,8 @@ async function openCourseDetail(course) {
         return;
     }
 
-    if (!checkCourseAccess(course)) {
-        if (pendingPurchases[course.id] !== undefined) showPendingPaymentModal(course);
-        else openPaymentPage(course, 'course');
-        return;
-    }
-
+    // A paid course's detail page is previewable before payment.
+    // Its subfolders and learning materials remain locked in renderCourseDetail().
     selectedCourse = course;
     showCourseLoader(course.name);
     renderCourseDetail(course);
@@ -16405,9 +16401,14 @@ function renderCourseDetail(course) {
                    <div class="docs-list">${docs.map(d => buildDocCard(d, sfContentUnlocked)).join('')}</div>`
                 : '';
 
-            // Bottom action: buy subfolder or show pending
+            // Keep subfolder purchases disabled until the parent course is approved.
+            // Once the course is unlocked, separately paid subfolders can be purchased.
             let actionHtml = '';
-            if (sfPending) {
+            if (!courseUnlocked) {
+                actionHtml = `<div style="text-align:center;padding:12px 0 4px 0;color:#b45309;font-weight:700;font-size:0.82rem;">
+                    <i class="fas fa-lock"></i> Unlock the course to access this subfolder
+                </div>`;
+            } else if (sfPending) {
                 actionHtml = `<div style="text-align:center;padding:12px 0 4px 0;color:#e65100;font-weight:600;font-size:0.85rem;">
                     <i class="fas fa-hourglass-half"></i> Payment pending — Awaiting approval
                 </div>`;
@@ -16421,10 +16422,13 @@ function renderCourseDetail(course) {
 
             return `
             <div class="subfolder-item" data-sfid="${sf.id}">
-                <div class="subfolder-header" data-id="${sf.id}">
+                <div class="subfolder-header ${!courseUnlocked ? 'subfolder-header-course-locked' : ''}"
+                     data-id="${sf.id}" aria-disabled="${!courseUnlocked}"
+                     style="${!courseUnlocked ? 'opacity:0.55;cursor:not-allowed;pointer-events:none;' : ''}">
                     <div style="display:flex;align-items:center;flex-wrap:wrap;">
-                        <i class="fas fa-folder"></i> ${escapeHtml(sf.name)}
+                        <i class="fas ${!courseUnlocked ? 'fa-lock' : 'fa-folder'}"></i> ${escapeHtml(sf.name)}
                         ${priceBadge}
+                        ${!courseUnlocked ? '<span style="font-size:0.68rem;font-weight:800;color:#b45309;margin-left:8px;">COURSE LOCKED</span>' : ''}
                     </div>
                     <div class="folder-counts">
                         <span><i class="fas fa-video" style="font-size:0.6rem;"></i> ${videos.length}</span>
@@ -16450,20 +16454,9 @@ function renderCourseDetail(course) {
             const sf = allSubfolders.find(item => item.id === sfId);
             if (!sf) return;
 
-            // Parent course/program payment must be approved before any subfolder opens.
-            if (!hasCourseContentAccess(course)) {
-                const parentProgram = course.programId ? allPrograms.find(p => p.id === course.programId) : null;
-                if (parentProgram && Number(parentProgram.price || 0) > 0 &&
-                    !approvedPrograms.has(parentProgram.id) && !approvedCourses.has(course.id)) {
-                    if (pendingPrograms[parentProgram.id] !== undefined) showProgramPendingMessage(parentProgram.id);
-                    else showLockedProgramMessage(parentProgram.id);
-                } else if (pendingPurchases[course.id] !== undefined) {
-                    showPendingPaymentModal(course);
-                } else {
-                    openPaymentPage(course, 'course');
-                }
-                return;
-            }
+            // A paid course can be previewed, but its subfolders cannot be opened
+            // until the course purchase (or parent programme purchase) is approved.
+            if (!hasCourseContentAccess(course)) return;
 
             // Separately priced subfolders also stay closed until approved.
             if (Number(sf.price || 0) > 0 && !approvedSubfolders.has(sf.id)) {
