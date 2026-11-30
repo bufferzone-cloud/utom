@@ -7578,6 +7578,14 @@ body.dark-mode .popup-choice-btn {
                     <input type="number" id="promoMaxUsers" value="0" min="0" style="flex:1;">
                 </div>
 
+                <div class="form-row">
+                    <label style="font-weight:600;font-size:12px;">Usage per student:</label>
+                    <select id="promoUsageLimitPerUser" style="flex:1;">
+                        <option value="once">Once per student (hide after use)</option>
+                        <option value="multiple">Allow multiple uses</option>
+                    </select>
+                </div>
+
                 <div style="display:flex;justify-content:space-between;gap:10px;margin-top:12px;flex-wrap:wrap;">
                     <button type="button" class="btn-outline" id="promoWizardBack2">Back</button>
                     <button type="button" class="btn-primary" id="promoWizardNext2">Preview <i class="fas fa-eye"></i></button>
@@ -17083,7 +17091,7 @@ function buildPromoPreview(){
  const a=promoAudienceData(), type=document.getElementById('promoType').value, value=document.getElementById('promoDiscountValue').value;
  const discount=type==='free'?'FREE ACCESS':`${value}${document.getElementById('promoDiscountType').value==='percentage'?'%':' ZMW'} OFF`;
  const start=document.getElementById('promoStartDate').value, end=document.getElementById('promoEndDate').value;
- document.getElementById('promoPreviewCard').innerHTML=`<small style="color:#a36b17;font-weight:800;">PROMOTION PREVIEW</small><h3 style="font-size:20px;margin:6px 0;">${escapeHtml(document.getElementById('promoName').value)}</h3><div style="font-size:18px;color:#d4952a;font-weight:900;">${escapeHtml(discount)}</div><p style="font-size:12px;margin:10px 0;">Audience / target: <strong>${escapeHtml(promoAudienceDescription(a))}</strong></p><p style="font-size:12px;">Promo code: <strong>${escapeHtml(document.getElementById('promoCode').value||'No code')}</strong></p><small>Starts: ${start?new Date(start).toLocaleString():'Not set'}<br>Ends: ${end?new Date(end).toLocaleString():'Not set'}</small>`;
+ document.getElementById('promoPreviewCard').innerHTML=`<small style="color:#a36b17;font-weight:800;">PROMOTION PREVIEW</small><h3 style="font-size:20px;margin:6px 0;">${escapeHtml(document.getElementById('promoName').value)}</h3><div style="font-size:18px;color:#d4952a;font-weight:900;">${escapeHtml(discount)}</div><p style="font-size:12px;margin:10px 0;">Audience / target: <strong>${escapeHtml(promoAudienceDescription(a))}</strong></p><p style="font-size:12px;">Promo code: <strong>${escapeHtml(document.getElementById('promoCode').value||'No code')}</strong></p><p style="font-size:12px;">Usage: <strong>${document.getElementById('promoUsageLimitPerUser')?.value==='multiple'?'Multiple uses per student':'Once per student'}</strong></p><small>Starts: ${start?new Date(start).toLocaleString():'Not set'}<br>Ends: ${end?new Date(end).toLocaleString():'Not set'}</small>`;
 }
 function setupPromoWizard(){
  const type=document.getElementById('promoAudienceType');if(!type||type.dataset.bound)return;type.dataset.bound='1';
@@ -17119,7 +17127,7 @@ function renderHomeRunningPromotions(){
  const section=document.getElementById('homeRunningPromotionsSection'),list=document.getElementById('homeRunningPromotions');if(!section||!list)return;
  const now=Date.now(),active=promotions.filter(p=>p.status!=='paused'&&(!p.startDate||p.startDate<=now)&&(!p.endDate||p.endDate>=now)&&!(p.maxUsers>0&&(p.usageCount||0)>=p.maxUsers));
  section.style.display=active.length?'block':'none';document.getElementById('homeRunningPromoCount').textContent=active.length;
- list.innerHTML=active.map(p=>`<div class="running-promo-card"><strong>${escapeHtml(p.name||'Promotion')}</strong><div style="font-weight:900;color:#d4952a;margin:5px 0;">${p.type==='free'?'FREE ACCESS':`${escapeHtml(p.discountValue||0)}${p.discountType==='percentage'?'%':' ZMW'} OFF`}</div><small>${escapeHtml(p.promoCode||'Automatic offer')} · ${p.usageCount||0} used</small>${p.endDate?`<small style="display:block;margin-top:4px;">Ends ${new Date(p.endDate).toLocaleDateString()}</small>`:''}</div>`).join('');
+ list.innerHTML=active.map(p=>`<div class="running-promo-card"><strong>${escapeHtml(p.name||'Promotion')}</strong><div style="font-weight:900;color:#d4952a;margin:5px 0;">${p.type==='free'?'FREE ACCESS':`${escapeHtml(p.discountValue||0)}${p.discountType==='percentage'?'%':' ZMW'} OFF`}</div><small>${escapeHtml(p.promoCode||'Automatic offer')} · ${p.usageCount||0} used · ${p.usageLimitPerUser === false ? 'Multiple uses' : 'Once per student'}</small>${p.endDate?`<small style="display:block;margin-top:4px;">Ends ${new Date(p.endDate).toLocaleDateString()}</small>`:''}</div>`).join('');
 }
 
 /* =================================================================
@@ -17261,7 +17269,7 @@ function renderPromotionsList() {
                             <strong>${discountLabel}</strong> · ${appliesLabel}
                         </div>
                         <div style="font-size:11px;color:#8b8fa3;margin-top:3px;">
-                            ${targetLabel} · Used ${maxLabel}
+                            ${targetLabel} · Used ${maxLabel} · ${p.usageLimitPerUser === false ? 'Multiple uses per student' : 'Once per student'}
                             ${p.endDate ? ' · Ends ' + new Date(p.endDate).toLocaleString() : ''}
                         </div>
                     </div>
@@ -17363,6 +17371,7 @@ function openPromoForm(editId = null, preserve = false) {
         document.getElementById('promoStartDate').value = p.startDate ? new Date(p.startDate).toISOString().slice(0,16) : '';
         document.getElementById('promoEndDate').value   = p.endDate   ? new Date(p.endDate).toISOString().slice(0,16)   : '';
         document.getElementById('promoMaxUsers').value = p.maxUsers || 0;
+        document.getElementById('promoUsageLimitPerUser').value = p.usageLimitPerUser === false ? 'multiple' : 'once';
         document.getElementById('promoTargetType').value = p.targetType || 'all';
         document.getElementById('promoTargetUsers').value = JSON.stringify(p.targetUserIds || []);
         document.getElementById('promoTargetRegisters').value = JSON.stringify(p.targetRegisterIds || []);
@@ -17398,6 +17407,7 @@ function openPromoForm(editId = null, preserve = false) {
         /* ---------- FRESH OPEN (only when NOT coming from selection flow) ---------- */
         document.getElementById('promoForm').reset();
         document.getElementById('promoTargetType').value = 'all';
+        document.getElementById('promoUsageLimitPerUser').value = 'once';
         document.getElementById('promoTargetUsers').value = '';
         document.getElementById('promoTargetRegisters').value = '';
         document.getElementById('promoRecipientBadge').innerHTML = '👥 All Users';
@@ -17578,6 +17588,7 @@ document.getElementById('promoForm').addEventListener('submit', async (e) => {
         startDate: document.getElementById('promoStartDate').value ? new Date(document.getElementById('promoStartDate').value).getTime() : null,
         endDate:   document.getElementById('promoEndDate').value   ? new Date(document.getElementById('promoEndDate').value).getTime()   : null,
         maxUsers: parseInt(document.getElementById('promoMaxUsers').value) || 0,
+        usageLimitPerUser: document.getElementById('promoUsageLimitPerUser')?.value !== 'multiple',
         targetType: document.getElementById('promoTargetType').value,
         targetScopeType: document.getElementById('promoScopeType')?.value || document.getElementById('promoTargetType').value,
         targetScopeId: document.getElementById('promoScopeId')?.value || '',
