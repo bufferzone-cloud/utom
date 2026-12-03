@@ -10,7 +10,6 @@
     </script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/fabric.js/5.3.1/fabric.min.js">
     </script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js">
     </script>
     <style>
@@ -7994,6 +7993,38 @@ body.dark-mode .popup-choice-btn {
                         </div>
                     </div>
                 </div>
+
+            <!-- ===== ACADEMIC YEAR / TERM ASSESSMENT MANAGER ===== -->
+            <section id="academicAssessmentManager" class="form-card" style="margin-top:14px;">
+                <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+                    <div><h3 style="font-size:16px;font-weight:800;"><i class="fas fa-calendar-check" style="color:#d4952a"></i> Academic Year &amp; Term Assessments</h3>
+                    <p style="font-size:11px;color:#8b8fa3;margin-top:4px;">Keep regular assessments separate, or organise assessments under an academic year and term.</p></div>
+                    <span class="academic-status-pill">CONTINUOUS ASSESSMENT</span>
+                </div>
+                <div class="academic-grid">
+                    <div class="academic-field"><label>Academic year</label><input id="academicYearInput" type="number" min="2000" max="2100" placeholder="e.g. 2026"></div>
+                    <div class="academic-field"><label>Term name</label><input id="academicTermName" type="text" placeholder="e.g. Term 1"></div>
+                    <div class="academic-field"><label>Term CA maximum score</label><input id="academicTermWeight" type="number" min="0.01" step="0.01" value="40" placeholder="e.g. 40"></div>
+                    <div class="academic-field academic-actions"><label>&nbsp;</label><button id="createAcademicTermBtn" class="btn-primary" type="button"><i class="fas fa-plus"></i> Create term</button></div>
+                </div>
+                <div class="academic-grid academic-select-row">
+                    <div class="academic-field"><label>Selected year</label><select id="academicYearSelect"><option value="">Select year</option></select></div>
+                    <div class="academic-field"><label>Selected term</label><select id="academicTermSelect"><option value="">Select term</option></select></div>
+                    <div class="academic-field"><label>Assessment to add to term</label><select id="academicAssessmentSelect"><option value="">Select assessment</option></select></div>
+                    <div class="academic-field academic-actions"><label>&nbsp;</label><button id="addAssessmentToTermBtn" class="btn-primary" type="button"><i class="fas fa-link"></i> Add assessment</button></div>
+                </div>
+                <div class="academic-grid academic-select-row">
+                    <div class="academic-field"><label>Assessment category</label><select id="academicAssessmentRole"><option value="ca">Continuous Assessment (CA)</option><option value="year">Year assessment (additional)</option></select></div>
+                    <div class="academic-field"><label>Year assessment weight (points)</label><input id="academicYearWeight" type="number" min="0" step="0.01" value="0" placeholder="e.g. 20"></div>
+                    <div class="academic-field academic-actions"><label>&nbsp;</label><button id="refreshAcademicViewBtn" class="btn-outline" type="button"><i class="fas fa-sync"></i> Refresh scores</button></div>
+                </div>
+                <div class="academic-toolbar">
+                    <div><strong id="academicCurrentLabel">Select an academic year and term</strong><small id="academicCurrentHint">Term score = total marks earned ÷ total marks available × the CA maximum score set above.</small></div>
+                    <div class="academic-toolbar-buttons"><button id="viewTermScoreBtn" class="btn-outline" type="button"><i class="fas fa-table"></i> View term score sheet</button><button id="downloadTermScoreBtn" class="btn-primary" type="button"><i class="fas fa-file-excel"></i> Download term Excel</button><button id="downloadYearScoreBtn" class="btn-primary" type="button"><i class="fas fa-file-excel"></i> Download year Excel</button></div>
+                </div>
+                <div id="academicAssessmentAssignments" class="academic-assignment-list"></div>
+                <div id="academicScoreSheet" class="academic-score-sheet" style="display:none;"></div>
+            </section>
             </div>
 
             <!-- ===== CREATE REGISTER ===== -->
@@ -8915,105 +8946,6 @@ body.dark-mode .popup-choice-btn {
             <!-- ============================================================= -->
 
         </div>
-
-            <!-- ============================================================= -->
-            <!-- ===== YEAR / TERM CONTINUOUS ASSESSMENT MANAGER ===== -->
-            <!-- ============================================================= -->
-            <div id="termAssessmentsSection" class="section">
-                <div class="form-card" style="padding:20px;">
-                    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
-                        <div>
-                            <div style="font-size:11px;font-weight:800;letter-spacing:1.5px;color:#c47f1a;">ACADEMIC PERFORMANCE</div>
-                            <h2 style="font-size:21px;font-weight:900;margin:4px 0;">Year &amp; Term Assessments</h2>
-                            <p style="font-size:12px;color:#7b8090;max-width:650px;">Create academic years, organise assessments by term, select which assessments count towards Continuous Assessment (CA), and generate term and annual score sheets.</p>
-                        </div>
-                        <span style="padding:8px 13px;border-radius:30px;background:#fff4df;color:#a36b17;font-size:11px;font-weight:800;">CA MANAGEMENT</span>
-                    </div>
-                </div>
-
-                <div class="form-card">
-                    <h4><i class="fas fa-calendar-plus"></i> 1. Academic Year</h4>
-                    <div class="form-row">
-                        <input type="number" id="taYearInput" min="2000" max="2100" placeholder="Academic year e.g. 2026" />
-                        <button type="button" class="btn-primary" id="taCreateYearBtn"><i class="fas fa-plus"></i> Create Year</button>
-                    </div>
-                    <div class="form-row">
-                        <select id="taYearSelect" style="min-width:220px;">
-                            <option value="">Select academic year</option>
-                        </select>
-                        <button type="button" class="btn-outline" id="taRefreshBtn"><i class="fas fa-sync"></i> Refresh</button>
-                    </div>
-                </div>
-
-                <div class="form-card" id="taTermSetupCard" style="display:none;">
-                    <h4><i class="fas fa-layer-group"></i> 2. Create &amp; Manage Terms</h4>
-                    <p style="font-size:11px;color:#8b8fa3;margin:-5px 0 12px;">Each term has its own CA maximum score. For example, set 40 if the term's continuous assessment is marked out of 40.</p>
-                    <div class="form-row">
-                        <select id="taTermNameInput">
-                            <option value="Term 1">Term 1</option>
-                            <option value="Term 2">Term 2</option>
-                            <option value="Term 3">Term 3</option>
-                            <option value="Term 4">Term 4</option>
-                        </select>
-                        <input type="number" id="taTermMaxInput" min="0.01" step="0.01" placeholder="Term CA maximum e.g. 40" />
-                        <button type="button" class="btn-primary" id="taCreateTermBtn"><i class="fas fa-plus"></i> Add Term</button>
-                    </div>
-                    <div id="taTermsList" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;"></div>
-                </div>
-
-                <div class="form-card" id="taTermWorkspace" style="display:none;">
-                    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
-                        <div>
-                            <div style="font-size:10px;color:#a36b17;font-weight:800;letter-spacing:1px;">SELECTED TERM</div>
-                            <h3 id="taWorkspaceTitle" style="font-size:19px;font-weight:900;margin:3px 0;">Term</h3>
-                            <p id="taWorkspaceSub" style="font-size:11px;color:#8b8fa3;"></p>
-                        </div>
-                        <button type="button" class="btn-outline" id="taBackToTermsBtn"><i class="fas fa-arrow-left"></i> All Terms</button>
-                    </div>
-                    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:15px 0;">
-                        <div class="dash-card"><div class="dash-icon"><i class="fas fa-tasks"></i></div><div class="dash-number" id="taAssessmentCount">0</div><div class="dash-label">Term Assessments</div></div>
-                        <div class="dash-card"><div class="dash-icon"><i class="fas fa-check-double"></i></div><div class="dash-number" id="taSelectedCount">0</div><div class="dash-label">Selected for CA</div></div>
-                        <div class="dash-card"><div class="dash-icon"><i class="fas fa-star"></i></div><div class="dash-number" id="taMaximumScore">0</div><div class="dash-label">CA Maximum Score</div></div>
-                    </div>
-
-                    <div style="background:#fffaf1;border:1px solid #f3dfbb;border-radius:14px;padding:14px;margin-bottom:15px;">
-                        <h4 style="margin-bottom:5px;"><i class="fas fa-plus-circle"></i> Create an Assessment in This Term</h4>
-                        <p style="font-size:11px;color:#7b8090;margin-bottom:10px;">The assessment will be created using the existing assessment builder and automatically linked to this academic year and term.</p>
-                        <div class="form-row" style="margin-bottom:0;">
-                            <select id="taNewAssessmentType">
-                                <option value="test">Test</option>
-                                <option value="assignment">Assignment</option>
-                                <option value="quiz">Quiz</option>
-                                <option value="exam">Exam</option>
-                            </select>
-                            <button type="button" class="btn-primary" id="taCreateAssessmentBtn"><i class="fas fa-pen-to-square"></i> Open Assessment Builder</button>
-                        </div>
-                    </div>
-
-                    <h4 style="margin:12px 0 5px;"><i class="fas fa-list-check"></i> Assessments in This Term</h4>
-                    <p style="font-size:11px;color:#8b8fa3;margin-bottom:10px;">Tick only the assessments that should contribute to the term's Continuous Assessment. Unticked assessments remain regular term assessments and will not affect the CA calculation.</p>
-                    <div id="taAssessmentList"></div>
-
-                    <div style="display:flex;gap:9px;flex-wrap:wrap;margin:18px 0 10px;">
-                        <button type="button" class="btn-primary" id="taViewScoresBtn"><i class="fas fa-table"></i> View Term Score Sheet</button>
-                        <button type="button" class="btn-outline" id="taDownloadTermBtn"><i class="fas fa-file-excel"></i> Download Term Excel</button>
-                    </div>
-                    <div id="taTermScoreSheet"></div>
-                </div>
-
-                <div class="form-card" id="taAnnualCard" style="display:none;">
-                    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-                        <div>
-                            <h4 style="margin-bottom:3px;"><i class="fas fa-chart-column"></i> Annual Performance Summary</h4>
-                            <p style="font-size:11px;color:#8b8fa3;">Combines the CA scores from the selected terms in this academic year.</p>
-                        </div>
-                        <button type="button" class="btn-primary" id="taDownloadAnnualBtn"><i class="fas fa-file-excel"></i> Download Annual Excel</button>
-                    </div>
-                    <div id="taAnnualSummary"></div>
-                </div>
-                <div id="taStatusMessage" style="font-size:11px;color:#8b8fa3;text-align:center;padding:10px;"></div>
-            </div>
-
         <!-- end app-content -->
 
     </div>
@@ -9045,7 +8977,6 @@ body.dark-mode .popup-choice-btn {
     <span class="nav-label">Registration Setup</span>
 </button>
             <button class="nav-link" data-section="testExams"><i class="fas fa-graduation-cap"></i> <span class="nav-label">Test/Exams</span></button>
-            <button class="nav-link" data-section="termAssessments"><i class="fas fa-chart-line" style="color:var(--gold);"></i> <span class="nav-label">Term Assessments</span></button>
             <button class="nav-link" data-section="assessments"><i class="fas fa-folder-open"></i> <span class="nav-label">Assessments</span></button>
             <button class="nav-link" onclick="window.location.href='reports.html'"><i class="fas fa-chart-bar" style="color:var(--gold);"></i> <span class="nav-label">Reports</span></button>
             <button class="nav-link" data-section="promo"><i class="fas fa-images"></i> <span class="nav-label">Promo</span></button>
@@ -9532,6 +9463,19 @@ body.dark-mode .popup-choice-btn {
 #homeRunningPromotions .running-promo-card small{color:#7d8190;font-size:10px}
 </style>
 
+
+<style id="academic-assessment-redesign-css">
+.academic-status-pill{font-size:9px;letter-spacing:.8px;font-weight:900;color:#9a6418;background:#fff5e5;border:1px solid #f4dfbd;border-radius:30px;padding:7px 12px}
+.academic-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:14px}
+.academic-field{min-width:0;display:flex;flex-direction:column;gap:6px}.academic-field label{font-size:10px;font-weight:800;color:#656a79}.academic-field input,.academic-field select{width:100%;min-width:0;border:1px solid #e6e8ee;background:#fbfcfe;border-radius:11px;padding:11px 12px;font-size:12px;color:#242938;outline:none}.academic-field input:focus,.academic-field select:focus{border-color:#e5a43b;box-shadow:0 0 0 3px #f5b04220}.academic-actions{justify-content:flex-end}.academic-actions button{width:100%;justify-content:center}.academic-toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:16px;padding:14px;border:1px solid #eceef2;border-radius:14px;background:#fbfcff}.academic-toolbar strong{display:block;font-size:12px}.academic-toolbar small{display:block;color:#8b8fa3;font-size:10px;margin-top:4px;max-width:520px}.academic-toolbar-buttons{display:flex;gap:7px;flex-wrap:wrap}.academic-toolbar-buttons button{padding:9px 13px;font-size:10px}.academic-assignment-list{display:grid;gap:8px;margin-top:12px}.academic-assignment{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 13px;border:1px solid #eceef2;border-radius:12px;background:#fff}.academic-assignment strong{font-size:12px;display:block}.academic-assignment small{font-size:10px;color:#8b8fa3}.academic-assignment button{border:0;background:#fff0ef;color:#d34a4a;border-radius:9px;padding:7px 10px;font-size:10px;font-weight:800;cursor:pointer}.academic-score-sheet{margin-top:14px;overflow:auto;border:1px solid #e9ebf0;border-radius:12px;background:#fff}.academic-score-sheet table{border-collapse:collapse;width:100%;min-width:720px;font-size:11px}.academic-score-sheet th,.academic-score-sheet td{padding:10px 11px;border-bottom:1px solid #edf0f3;text-align:left;white-space:nowrap}.academic-score-sheet th{background:#fff8ed;color:#78531d;font-weight:800;position:sticky;top:0}.academic-score-sheet tr:last-child td{border-bottom:0}.academic-score-sheet td:last-child,.academic-score-sheet th:last-child{font-weight:900;background:#fbfcff}.academic-empty{padding:18px;text-align:center;color:#8b8fa3;font-size:11px}
+/* Folder lists collapse into a tidy dropdown instead of filling the page. */
+.assessments-folders-bar{display:flex;align-items:center;flex-wrap:wrap}.assessments-folders-bar.academic-folders-collapsed .assessment-folders-list{display:none!important}.assessment-folders-toggle{border:1px solid #e8eaf0;background:#fff;border-radius:30px;padding:7px 13px;font-size:11px;font-weight:800;color:#515667;display:inline-flex;align-items:center;gap:8px;cursor:pointer}.assessment-folders-toggle i{color:#d4952a}.assessment-folders-bar.academic-folders-open .assessment-folders-list{display:flex!important;flex-basis:100%;padding-top:10px}
+/* More readable notification cards, with title, details, time and clear separators. */
+#notifSidebarBody{padding:10px 12px 18px}.sidebar .notif-item{display:grid;grid-template-columns:10px minmax(0,1fr);align-items:start;gap:10px;padding:14px 12px;margin:0;border:0;border-bottom:1px solid #e9ebf0;border-radius:0;background:transparent}.sidebar .notif-item:last-child{border-bottom:0}.sidebar .notif-item:hover{background:#fffaf2}.sidebar .notif-item .notif-dot{margin-top:5px;width:8px;height:8px}.sidebar .notif-item .notif-text{font-size:11px;line-height:1.55;color:#515667;min-width:0}.sidebar .notif-item .notif-title{font-size:12px;font-weight:900;color:#202535;display:block;margin-bottom:4px}.sidebar .notif-item .notif-detail{display:block;overflow-wrap:anywhere}.sidebar .notif-item .notif-time{font-size:9px;color:#9a9eaa;margin-top:7px;display:block}.sidebar .notif-item[data-read="false"]{background:linear-gradient(90deg,#fffaf1,transparent 75%)}
+@media(max-width:720px){.academic-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.academic-toolbar-buttons{width:100%}.academic-toolbar-buttons button{flex:1}.academic-select-row .academic-actions{grid-column:1/-1}}
+@media(max-width:420px){.academic-grid{grid-template-columns:1fr}.academic-actions{grid-column:auto!important}.academic-toolbar-buttons{display:grid;grid-template-columns:1fr 1fr}.academic-toolbar-buttons button:first-child{grid-column:1/-1}}
+</style>
+
     <!-- ============================================================= -->
     <!-- ===== MAIN SCRIPT ===== -->
     <!-- ============================================================= -->
@@ -9796,7 +9740,6 @@ function formatAssessmentSchedule(ass) {
                             case 'promo': renderPromoPics(); break;
                             case 'popup': renderSentPopups(); break;
                             case 'testExams': renderTestExamsDashboard(); break;
-                case 'termAssessments': openTermAssessmentManager(); break;
                             case 'registers': renderRegistersList(); break;
                             case 'ongoing': renderOngoingList(); break;
                             case 'history': renderHistoryList(); break;
@@ -18458,7 +18401,6 @@ onValue(classNotesRef, (snap) => {
                     scheduleRender('history');
                     scheduleRender('assessments');
                     updateTestExamsDropdowns();
-                    window.refreshTermAssessmentViews?.();
                 } catch (err) {
                     console.error('Error in assessments listener:', err);
                 }
@@ -18473,7 +18415,6 @@ onValue(classNotesRef, (snap) => {
                     assessmentResponses = data ? Object.entries(data).map(([id, d]) => ({ id, ...d })) : [];
                     scheduleRender('ongoing');
                     scheduleRender('history');
-                    window.refreshTermAssessmentViews?.();
                 } catch (err) {
                     console.error('Error in assessmentResponses listener:', err);
                 }
@@ -18787,7 +18728,6 @@ onValue(classNotesRef, (snap) => {
             try {
                 const assRef = editingAssessmentId ? ref(db, `assessments/${editingAssessmentId}`) : push(assessmentsRef);
                 const payload = {
-                    termContext: window._termAssessmentContext ? { ...window._termAssessmentContext } : (editingAssessmentId ? (assessments.find(item => item.id === editingAssessmentId)?.termContext || null) : null),
                     type: 'test',
                     name: data.name,
                     duration: data.duration,
@@ -18833,7 +18773,7 @@ onValue(classNotesRef, (snap) => {
                 window._draftBeingPublished = null;
                 updateDraftButtonsVisibility();
 
-                if (window._termAssessmentContext) { window._termAssessmentContext = null; showSection('termAssessments'); } else { showSection('ongoing'); }
+                showSection('ongoing');
             } catch (err) {
                 showToast('Error saving test: ' + err.message, 'error');
             } finally {
@@ -18862,7 +18802,6 @@ onValue(classNotesRef, (snap) => {
             try {
                 const assRef = editingAssessmentId ? ref(db, `assessments/${editingAssessmentId}`) : push(assessmentsRef);
                 const payload = {
-                    termContext: window._termAssessmentContext ? { ...window._termAssessmentContext } : (editingAssessmentId ? (assessments.find(item => item.id === editingAssessmentId)?.termContext || null) : null),
                     type: 'quiz',
                     name: data.name,
                     duration: data.duration,
@@ -18909,7 +18848,7 @@ onValue(classNotesRef, (snap) => {
                 window._draftBeingPublished = null;
                 updateDraftButtonsVisibility();
 
-                if (window._termAssessmentContext) { window._termAssessmentContext = null; showSection('termAssessments'); } else { showSection('ongoing'); }
+                showSection('ongoing');
             } catch (err) {
                 showToast('Error saving quiz: ' + err.message, 'error');
             } finally {
@@ -18938,7 +18877,6 @@ onValue(classNotesRef, (snap) => {
             try {
                 const assRef = editingAssessmentId ? ref(db, `assessments/${editingAssessmentId}`) : push(assessmentsRef);
                 const payload = {
-                    termContext: window._termAssessmentContext ? { ...window._termAssessmentContext } : (editingAssessmentId ? (assessments.find(item => item.id === editingAssessmentId)?.termContext || null) : null),
                     type: 'exam',
                     name: data.name,
                     duration: data.duration,
@@ -18985,7 +18923,7 @@ onValue(classNotesRef, (snap) => {
                 window._draftBeingPublished = null;
                 updateDraftButtonsVisibility();
 
-                if (window._termAssessmentContext) { window._termAssessmentContext = null; showSection('termAssessments'); } else { showSection('ongoing'); }
+                showSection('ongoing');
             } catch (err) {
                 showToast('Error saving exam: ' + err.message, 'error');
             } finally {
@@ -19014,7 +18952,6 @@ onValue(classNotesRef, (snap) => {
             try {
                 const assRef = editingAssessmentId ? ref(db, `assessments/${editingAssessmentId}`) : push(assessmentsRef);
                 const payload = {
-                    termContext: window._termAssessmentContext ? { ...window._termAssessmentContext } : (editingAssessmentId ? (assessments.find(item => item.id === editingAssessmentId)?.termContext || null) : null),
                     type: 'assignment',
                     name: data.name,
                     duration: data.duration,
@@ -19057,7 +18994,7 @@ onValue(classNotesRef, (snap) => {
                 window._draftBeingPublished = null;
                 updateDraftButtonsVisibility();
 
-                if (window._termAssessmentContext) { window._termAssessmentContext = null; showSection('termAssessments'); } else { showSection('ongoing'); }
+                showSection('ongoing');
             } catch (err) {
                 showToast('Error saving assignment: ' + err.message, 'error');
             } finally {
@@ -25261,774 +25198,204 @@ window.addEventListener('hashchange', () => {
     updateArrangeButtons();
 });
 
-
-        // =====================================================================
-        // YEAR / TERM ASSESSMENT MANAGEMENT
-        // Uses the existing assessments, assessmentResponses and users data.
-        // Academic configuration is stored separately at:
-        // academicAssessmentYears/{year}/terms/{termId}
-        // =====================================================================
-
-        let termAssessmentYears = {};
-        let termAssessmentSelectedYear = '';
-        let termAssessmentSelectedId = '';
-        let termAssessmentCurrentScores = [];
-        let termAssessmentCurrentColumns = [];
-
-        const TERM_ASSESSMENT_ROOT = 'academicAssessmentYears';
-
-        function taEscape(value) {
-            return String(value === undefined || value === null ? '' : value)
-                .replace(/&/g, '&amp;').replace(/</g, '&lt;')
-                .replace(/>/g, '&gt;').replace(/"/g, '&quot;')
-                .replace(/'/g, '&#39;');
-        }
-
-        function taNumber(value) {
-            const n = Number(value);
-            return Number.isFinite(n) ? n : 0;
-        }
-
-        function taMoney(value) {
-            return taNumber(value).toLocaleString(undefined, {
-                minimumFractionDigits: 0,
-                maximumFractionDigits: 2
-            });
-        }
-
-        function taGetTerm(year, termId) {
-            return termAssessmentYears?.[year]?.terms?.[termId] || null;
-        }
-
-        function taGetCurrentTerm() {
-            return taGetTerm(termAssessmentSelectedYear, termAssessmentSelectedId);
-        }
-
-        function taAssessmentIsCompleted(response) {
-            return response && (response.status === 'ended' || response.status === 'completed');
-        }
-
-        function taAssessmentTitle(assessment) {
-            const type = String(assessment?.type || 'assessment');
-            const typeLabel = type.charAt(0).toUpperCase() + type.slice(1);
-            return `${assessment?.name || 'Untitled Assessment'} (${typeLabel})`;
-        }
-
-        function taStudentName(user, response) {
-            const info = response?.studentInfo || {};
-            if (!user && !Object.keys(info).length) return 'Unknown Student';
-            return [
-                user?.firstName || user?.first_name || info.firstName || '',
-                user?.middleName || user?.middle_name || info.middleName || '',
-                user?.lastName || user?.last_name || info.lastName || ''
-            ].filter(Boolean).join(' ').trim() ||
-                user?.name || user?.fullName || info.name || info.fullName || 'Unknown Student';
-        }
-
-        function taStudentPhone(user, response) {
-            const info = response?.studentInfo || {};
-            return user?.phone || user?.phoneNumber || user?.mobile || user?.contactNumber ||
-                info.phone || info.phoneNumber || info.mobile || '';
-        }
-
-        function taStudentExamNumber(user, response) {
-            const info = response?.studentInfo || {};
-            const custom = user?.customFields || user?.registrationData || {};
-            return user?.examNumber || user?.examNo || user?.studentExamNumber ||
-                user?.studentNumber || user?.registrationNumber ||
-                custom.examNumber || custom.examNo || custom.studentExamNumber ||
-                custom.studentNumber || custom.registrationNumber ||
-                info.examNumber || info.examNo || info.studentExamNumber ||
-                info.studentNumber || info.registrationNumber || '';
-        }
-
-        function taGetResponseScore(response) {
-            if (response?.score !== undefined && response?.score !== null) {
-                return taNumber(response.score);
-            }
-            return Object.values(response?.marks || {}).reduce((sum, value) => sum + taNumber(value), 0);
-        }
-
-        function taGetAssessmentStudents(assessment) {
-            const responses = assessmentResponses.filter(response =>
-                response.assessmentId === assessment.id && taAssessmentIsCompleted(response)
-            );
-            const map = new Map();
-            responses.forEach(response => {
-                const user = users.find(item => item.uid === response.userId);
-                if (!response.userId) return;
-                map.set(response.userId, {
-                    uid: response.userId,
-                    user,
-                    response,
-                    score: taGetResponseScore(response)
-                });
-            });
-            return map;
-        }
-
-        function taGetRegisterStudentIds(assessment) {
-            const ids = new Set();
-            const registerIds = assessment?.registerIds || (assessment?.registerId ? [assessment.registerId] : []);
-            registerIds.forEach(registerId => {
-                const register = registers.find(item => item.id === registerId);
-                if (!register) return;
-                Object.values(register.members || {}).forEach(member => {
-                    const uid = typeof member === 'string' ? member : (member?.uid || member?.userId || member?.id);
-                    if (uid) ids.add(uid);
-                });
-                Object.values(register.memberDetails || {}).forEach(member => {
-                    const uid = typeof member === 'string' ? member : (member?.uid || member?.userId || member?.id);
-                    if (uid) ids.add(uid);
-                });
-            });
-            return ids;
-        }
-
-        function taBuildTermScores(year, termId) {
-            const term = taGetTerm(year, termId);
-            if (!term) return { rows: [], columns: [], max: 0, assessments: [] };
-
-            const allTermAssessments = assessments.filter(assessment =>
-                assessment.termContext &&
-                String(assessment.termContext.year) === String(year) &&
-                String(assessment.termContext.termId) === String(termId)
-            );
-
-            const selectedIds = Object.keys(term.continuousAssessmentIds || {})
-                .filter(id => term.continuousAssessmentIds[id] === true);
-
-            const selectedAssessments = selectedIds
-                .map(id => allTermAssessments.find(assessment => assessment.id === id))
-                .filter(Boolean);
-
-            const columns = selectedAssessments.map(assessment => ({
-                id: assessment.id,
-                title: taAssessmentTitle(assessment),
-                max: taNumber(assessment.totalMarks)
-            }));
-
-            const studentIds = new Set();
-            selectedAssessments.forEach(assessment => {
-                taGetAssessmentStudents(assessment).forEach((value, uid) => studentIds.add(uid));
-                taGetRegisterStudentIds(assessment).forEach(uid => studentIds.add(uid));
-            });
-
-            const rows = Array.from(studentIds).map(uid => {
-                const user = users.find(item => item.uid === uid);
-                const firstResponse = selectedAssessments
-                    .map(assessment => taGetAssessmentStudents(assessment).get(uid)?.response)
-                    .find(Boolean);
-                const scores = {};
-                let earned = 0;
-                let possible = 0;
-
-                selectedAssessments.forEach(assessment => {
-                    const studentEntry = taGetAssessmentStudents(assessment).get(uid);
-                    const score = studentEntry ? studentEntry.score : 0;
-                    const max = taNumber(assessment.totalMarks);
-                    scores[assessment.id] = score;
-                    earned += Math.max(0, Math.min(score, max || score));
-                    possible += max;
-                });
-
-                const caMaximum = taNumber(term.caMaximum);
-                const caScore = possible > 0 ? (earned / possible) * caMaximum : 0;
-
-                return {
-                    uid,
-                    name: taStudentName(user, firstResponse),
-                    phone: taStudentPhone(user, firstResponse),
-                    examNumber: taStudentExamNumber(user, firstResponse),
-                    scores,
-                    earned,
-                    possible,
-                    caScore,
-                    caMaximum
-                };
-            }).sort((a, b) => a.name.localeCompare(b.name));
-
-            return {
-                rows,
-                columns,
-                max: taNumber(term.caMaximum),
-                assessments: selectedAssessments,
-                allTermAssessments
-            };
-        }
-
-        function taBuildAnnualScores(year) {
-            const yearData = termAssessmentYears?.[year] || {};
-            const terms = Object.entries(yearData.terms || {})
-                .map(([id, term]) => ({ id, ...term }))
-                .sort((a, b) => {
-                    const aN = Number((a.name || '').match(/\d+/)?.[0] || 0);
-                    const bN = Number((b.name || '').match(/\d+/)?.[0] || 0);
-                    return aN - bN || String(a.name).localeCompare(String(b.name));
-                });
-
-            const perTerm = terms.map(term => ({
-                ...term,
-                result: taBuildTermScores(year, term.id)
-            }));
-
-            const studentIds = new Set();
-            perTerm.forEach(item => item.result.rows.forEach(row => studentIds.add(row.uid)));
-
-            const rows = Array.from(studentIds).map(uid => {
-                const user = users.find(item => item.uid === uid);
-                const termScores = {};
-                let totalScore = 0;
-                let totalMaximum = 0;
-
-                perTerm.forEach(item => {
-                    const row = item.result.rows.find(entry => entry.uid === uid);
-                    const score = row ? row.caScore : 0;
-                    termScores[item.id] = score;
-                    totalScore += score;
-                    totalMaximum += taNumber(item.caMaximum);
-                });
-
-                return {
-                    uid,
-                    name: taStudentName(user),
-                    phone: taStudentPhone(user),
-                    examNumber: taStudentExamNumber(user),
-                    termScores,
-                    totalScore,
-                    totalMaximum
-                };
-            }).sort((a, b) => a.name.localeCompare(b.name));
-
-            return { terms: perTerm, rows };
-        }
-
-        async function taLoadYears() {
-            const status = document.getElementById('taStatusMessage');
-            if (status) status.textContent = 'Loading academic years…';
-            try {
-                const snapshot = await get(ref(db, TERM_ASSESSMENT_ROOT));
-                termAssessmentYears = snapshot.exists() ? snapshot.val() : {};
-                taRenderYearOptions();
-                if (status) status.textContent = '';
-            } catch (error) {
-                console.error('Term assessment year loading failed:', error);
-                if (status) status.textContent = 'Could not load academic years: ' + error.message;
-                showToast('Could not load academic years.', 'error');
-            }
-        }
-
-        function taRenderYearOptions() {
-            const select = document.getElementById('taYearSelect');
-            if (!select) return;
-            const years = Object.keys(termAssessmentYears || {}).sort((a, b) => Number(b) - Number(a));
-            select.innerHTML = '<option value="">Select academic year</option>' +
-                years.map(year => `<option value="${taEscape(year)}">${taEscape(year)}</option>`).join('');
-            if (termAssessmentSelectedYear && years.includes(String(termAssessmentSelectedYear))) {
-                select.value = String(termAssessmentSelectedYear);
-            } else if (years.length) {
-                select.value = years[0];
-                termAssessmentSelectedYear = years[0];
-            }
-            taShowSelectedYear();
-        }
-
-        function taShowSelectedYear() {
-            const year = termAssessmentSelectedYear;
-            const setup = document.getElementById('taTermSetupCard');
-            const annual = document.getElementById('taAnnualCard');
-            if (setup) setup.style.display = year ? '' : 'none';
-            if (annual) annual.style.display = year ? '' : 'none';
-            const yearInput = document.getElementById('taYearInput');
-            if (yearInput && year) yearInput.value = year;
-            taRenderTerms();
-            taRenderAnnualSummary();
-        }
-
-        function taRenderTerms() {
-            const container = document.getElementById('taTermsList');
-            if (!container) return;
-            const year = termAssessmentSelectedYear;
-            const terms = Object.entries(termAssessmentYears?.[year]?.terms || {})
-                .map(([id, term]) => ({ id, ...term }))
-                .sort((a, b) => {
-                    const aN = Number((a.name || '').match(/\d+/)?.[0] || 0);
-                    const bN = Number((b.name || '').match(/\d+/)?.[0] || 0);
-                    return aN - bN;
-                });
-
-            if (!year) {
-                container.innerHTML = '<div style="color:#8b8fa3;font-size:12px;">Create or select an academic year first.</div>';
-                return;
-            }
-            if (!terms.length) {
-                container.innerHTML = '<div style="color:#8b8fa3;font-size:12px;">No terms created for ' + taEscape(year) + ' yet.</div>';
-                return;
-            }
-
-            container.innerHTML = terms.map(term => {
-                const count = Object.values(term.continuousAssessmentIds || {}).filter(Boolean).length;
-                return `
-                    <div style="background:#fff;border:1px solid #eceef2;border-radius:14px;padding:13px;box-shadow:0 3px 12px rgba(0,0,0,.03);">
-                        <div style="font-size:14px;font-weight:900;">${taEscape(term.name)}</div>
-                        <div style="font-size:11px;color:#8b8fa3;margin:5px 0;">CA maximum: <strong>${taMoney(term.caMaximum)}</strong></div>
-                        <div style="font-size:10px;color:#8b8fa3;margin-bottom:10px;">${count} selected CA assessment(s)</div>
-                        <button type="button" class="btn-primary ta-open-term" data-termid="${taEscape(term.id)}" style="padding:8px 13px;font-size:10px;"><i class="fas fa-folder-open"></i> Open Term</button>
-                        <button type="button" class="btn-outline ta-edit-term" data-termid="${taEscape(term.id)}" style="padding:7px 11px;font-size:10px;">Edit CA Maximum</button>
-                    </div>`;
-            }).join('');
-
-            container.querySelectorAll('.ta-open-term').forEach(button => {
-                button.addEventListener('click', () => taOpenTerm(button.dataset.termid));
-            });
-            container.querySelectorAll('.ta-edit-term').forEach(button => {
-                button.addEventListener('click', () => taEditTermMaximum(button.dataset.termid));
-            });
-        }
-
-        async function taCreateYear() {
-            const input = document.getElementById('taYearInput');
-            const year = String(input?.value || '').trim();
-            if (!/^(20\d{2}|21\d{2})$/.test(year)) {
-                showToast('Enter a valid academic year, for example 2026.', 'error');
-                return;
-            }
-            if (termAssessmentYears?.[year]) {
-                termAssessmentSelectedYear = year;
-                document.getElementById('taYearSelect').value = year;
-                taShowSelectedYear();
-                showToast('That academic year already exists. It has been selected.', 'info');
-                return;
-            }
-            try {
-                await set(ref(db, `${TERM_ASSESSMENT_ROOT}/${year}`), {
-                    year: Number(year),
-                    createdAt: Date.now(),
-                    createdBy: currentAdmin?.uid || ''
-                });
-                termAssessmentYears[year] = { year: Number(year), terms: {} };
-                termAssessmentSelectedYear = year;
-                taRenderYearOptions();
-                showToast(`Academic year ${year} created.`, 'success');
-            } catch (error) {
-                showToast('Could not create year: ' + error.message, 'error');
-            }
-        }
-
-        async function taCreateTerm() {
-            const year = termAssessmentSelectedYear;
-            const name = document.getElementById('taTermNameInput')?.value || '';
-            const maximum = Number(document.getElementById('taTermMaxInput')?.value);
-            if (!year) return showToast('Select an academic year first.', 'error');
-            if (!Number.isFinite(maximum) || maximum <= 0) {
-                return showToast('Enter a valid CA maximum score greater than zero.', 'error');
-            }
-            const termId = name.toLowerCase().replace(/\s+/g, '');
-            if (termAssessmentYears?.[year]?.terms?.[termId]) {
-                return showToast(`${name} already exists in ${year}.`, 'error');
-            }
-            try {
-                const term = {
-                    name,
-                    caMaximum: maximum,
-                    continuousAssessmentIds: {},
-                    createdAt: Date.now(),
-                    createdBy: currentAdmin?.uid || ''
-                };
-                await set(ref(db, `${TERM_ASSESSMENT_ROOT}/${year}/terms/${termId}`), term);
-                termAssessmentYears[year] = termAssessmentYears[year] || { year: Number(year), terms: {} };
-                termAssessmentYears[year].terms = termAssessmentYears[year].terms || {};
-                termAssessmentYears[year].terms[termId] = term;
-                document.getElementById('taTermMaxInput').value = '';
-                taRenderTerms();
-                taRenderAnnualSummary();
-                showToast(`${name} created under ${year}.`, 'success');
-            } catch (error) {
-                showToast('Could not create term: ' + error.message, 'error');
-            }
-        }
-
-        async function taEditTermMaximum(termId) {
-            const term = taGetTerm(termAssessmentSelectedYear, termId);
-            if (!term) return;
-            const entered = prompt(`Set the CA maximum score for ${term.name}:`, term.caMaximum);
-            if (entered === null) return;
-            const maximum = Number(entered);
-            if (!Number.isFinite(maximum) || maximum <= 0) {
-                showToast('Enter a valid maximum score greater than zero.', 'error');
-                return;
-            }
-            try {
-                await update(ref(db, `${TERM_ASSESSMENT_ROOT}/${termAssessmentSelectedYear}/terms/${termId}`), {
-                    caMaximum: maximum,
-                    updatedAt: Date.now(),
-                    updatedBy: currentAdmin?.uid || ''
-                });
-                term.caMaximum = maximum;
-                taRenderTerms();
-                if (termAssessmentSelectedId === termId) taRenderTermWorkspace();
-                taRenderAnnualSummary();
-                showToast('Term CA maximum updated.', 'success');
-            } catch (error) {
-                showToast('Could not update term maximum: ' + error.message, 'error');
-            }
-        }
-
-        function taOpenTerm(termId) {
-            if (!taGetTerm(termAssessmentSelectedYear, termId)) return;
-            termAssessmentSelectedId = termId;
-            const workspace = document.getElementById('taTermWorkspace');
-            if (workspace) workspace.style.display = '';
-            taRenderTermWorkspace();
-            workspace?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }
-
-        function taRenderTermWorkspace() {
-            const term = taGetCurrentTerm();
-            if (!term) return;
-            const year = termAssessmentSelectedYear;
-            const allTermAssessments = assessments.filter(assessment =>
-                assessment.termContext &&
-                String(assessment.termContext.year) === String(year) &&
-                String(assessment.termContext.termId) === String(termAssessmentSelectedId)
-            );
-            const selectedIds = term.continuousAssessmentIds || {};
-            const selectedCount = Object.values(selectedIds).filter(Boolean).length;
-
-            document.getElementById('taWorkspaceTitle').textContent = `${term.name} · ${year}`;
-            document.getElementById('taWorkspaceSub').textContent =
-                'Choose the assessments that contribute to the term CA score. The selected assessment marks are combined before conversion to the term CA maximum.';
-            document.getElementById('taAssessmentCount').textContent = allTermAssessments.length;
-            document.getElementById('taSelectedCount').textContent = selectedCount;
-            document.getElementById('taMaximumScore').textContent = taMoney(term.caMaximum);
-
-            const list = document.getElementById('taAssessmentList');
-            if (!allTermAssessments.length) {
-                list.innerHTML = '<div style="padding:18px;text-align:center;color:#8b8fa3;background:#fafbfc;border-radius:12px;">No assessments have been created in this term yet. Use the assessment builder above to create the first one.</div>';
-            } else {
-                list.innerHTML = allTermAssessments.map(assessment => {
-                    const checked = selectedIds[assessment.id] === true;
-                    const submissions = assessmentResponses.filter(response =>
-                        response.assessmentId === assessment.id && taAssessmentIsCompleted(response)
-                    ).length;
-                    return `
-                        <label style="display:flex;align-items:center;gap:12px;padding:12px;border:1px solid ${checked ? '#f0c36d' : '#eceef2'};border-radius:12px;margin-bottom:8px;background:${checked ? '#fffaf0' : '#fff'};cursor:pointer;">
-                            <input type="checkbox" class="ta-ca-assessment-check" data-assessmentid="${taEscape(assessment.id)}" ${checked ? 'checked' : ''} style="width:18px;height:18px;accent-color:#d4952a;flex-shrink:0;">
-                            <span style="flex:1;min-width:0;">
-                                <strong style="display:block;font-size:12px;">${taEscape(assessment.name || 'Untitled')}</strong>
-                                <small style="display:block;color:#8b8fa3;font-size:10px;">${taEscape(assessment.type || 'assessment').toUpperCase()} · ${taMoney(assessment.totalMarks)} marks · ${submissions} completed submission(s)</small>
-                            </span>
-                            <span style="font-size:10px;font-weight:800;color:${checked ? '#a36b17' : '#8b8fa3'};">${checked ? 'COUNTS FOR CA' : 'NOT SELECTED'}</span>
-                        </label>`;
-                }).join('');
-            }
-
-            list.querySelectorAll('.ta-ca-assessment-check').forEach(input => {
-                input.addEventListener('change', () => taSetAssessmentForCA(input.dataset.assessmentid, input.checked));
-            });
-            const scoreSheet = document.getElementById('taTermScoreSheet');
-            if (scoreSheet) scoreSheet.innerHTML = '';
-        }
-
-        async function taSetAssessmentForCA(assessmentId, selected) {
-            const term = taGetCurrentTerm();
-            if (!term) return;
-            const path = `${TERM_ASSESSMENT_ROOT}/${termAssessmentSelectedYear}/terms/${termAssessmentSelectedId}/continuousAssessmentIds/${assessmentId}`;
-            try {
-                if (selected) {
-                    await set(ref(db, path), true);
-                    term.continuousAssessmentIds = term.continuousAssessmentIds || {};
-                    term.continuousAssessmentIds[assessmentId] = true;
-                } else {
-                    await remove(ref(db, path));
-                    if (term.continuousAssessmentIds) delete term.continuousAssessmentIds[assessmentId];
-                }
-                taRenderTermWorkspace();
-                taRenderAnnualSummary();
-            } catch (error) {
-                showToast('Could not update CA selection: ' + error.message, 'error');
-                taRenderTermWorkspace();
-            }
-        }
-
-        function taOpenAssessmentBuilder() {
-            const term = taGetCurrentTerm();
-            if (!term) return showToast('Open a term first.', 'error');
-            const type = document.getElementById('taNewAssessmentType')?.value || 'test';
-            const routes = {
-                test: 'createTest',
-                assignment: 'createAssignment',
-                quiz: 'createQuiz',
-                exam: 'createExam'
-            };
-            window._termAssessmentContext = {
-                year: String(termAssessmentSelectedYear),
-                termId: String(termAssessmentSelectedId),
-                termName: term.name,
-                source: 'term-assessment'
-            };
-            showSection(routes[type] || 'createTest');
-            showToast(`New ${type} will be linked to ${term.name} ${termAssessmentSelectedYear}.`, 'info');
-        }
-
-        function taRenderTermScoreSheet() {
-            const term = taGetCurrentTerm();
-            if (!term) return;
-            const result = taBuildTermScores(termAssessmentSelectedYear, termAssessmentSelectedId);
-            termAssessmentCurrentScores = result.rows;
-            termAssessmentCurrentColumns = result.columns;
-
-            const container = document.getElementById('taTermScoreSheet');
-            if (!container) return;
-            if (!result.columns.length) {
-                container.innerHTML = '<div style="padding:15px;background:#fffaf0;border-radius:12px;color:#8b6a35;font-size:12px;">No assessments have been selected for Continuous Assessment. Tick the assessments that should count towards CA.</div>';
-                return;
-            }
-
-            const headers = [
-                'Student Name', 'Phone Number', 'Exam Number',
-                ...result.columns.map(column => column.title),
-                'Total Marks Obtained', 'Total Available Marks',
-                `Term CA Score / ${taMoney(result.max)}`
-            ];
-            const tableHead = headers.map(header =>
-                `<th style="padding:10px;text-align:left;background:#f7f8fa;border-bottom:1px solid #e8eaf0;font-size:10px;white-space:nowrap;">${taEscape(header)}</th>`
-            ).join('');
-
-            const tableRows = result.rows.map(row => {
-                const cells = [
-                    row.name, row.phone, row.examNumber,
-                    ...result.columns.map(column => taMoney(row.scores[column.id] || 0)),
-                    taMoney(row.earned), taMoney(row.possible), taMoney(row.caScore)
-                ];
-                return '<tr>' + cells.map(value =>
-                    `<td style="padding:9px 10px;border-bottom:1px solid #eef0f3;font-size:11px;white-space:nowrap;">${taEscape(value)}</td>`
-                ).join('') + '</tr>';
-            }).join('');
-
-            container.innerHTML = `
-                <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:12px 0;">
-                    <strong style="font-size:12px;">${taEscape(term.name)} · ${taEscape(termAssessmentSelectedYear)} Score Sheet</strong>
-                    <span style="font-size:10px;color:#8b8fa3;">${result.rows.length} student(s) · ${result.columns.length} CA assessment(s)</span>
-                </div>
-                <div style="overflow:auto;border:1px solid #eceef2;border-radius:12px;">
-                    <table style="width:100%;border-collapse:collapse;min-width:760px;">
-                        <thead><tr>${tableHead}</tr></thead>
-                        <tbody>${tableRows || `<tr><td colspan="${headers.length}" style="padding:20px;text-align:center;color:#8b8fa3;">No completed student submissions have been found for the selected assessments.</td></tr>`}</tbody>
-                    </table>
-                </div>
-                <p style="font-size:10px;color:#8b8fa3;margin-top:8px;">CA formula: (Total marks obtained across selected assessments ÷ Total available marks across selected assessments) × ${taMoney(result.max)}.</p>`;
-        }
-
-        function taTermWorkbookRows(year, termId) {
-            const term = taGetTerm(year, termId);
-            const result = taBuildTermScores(year, termId);
-            const title = term?.name || 'Term';
-            const rows = [
-                [`${title} · ${year} Continuous Assessment`],
-                [`CA Maximum Score: ${taMoney(result.max)}`],
-                [],
-                [
-                    'Student Name', 'Student Phone Number', 'Student Exam Number',
-                    ...result.columns.map(column => column.title),
-                    'Total Marks Obtained', 'Total Available Marks',
-                    `Total Term Score / ${taMoney(result.max)}`
-                ]
-            ];
-            result.rows.forEach(student => {
-                rows.push([
-                    student.name,
-                    student.phone,
-                    student.examNumber,
-                    ...result.columns.map(column => taNumber(student.scores[column.id])),
-                    student.earned,
-                    student.possible,
-                    Number(student.caScore.toFixed(2))
-                ]);
-            });
-            return { rows, result, term };
-        }
-
-        function taDownloadTermExcel() {
-            if (typeof XLSX === 'undefined') {
-                showToast('Excel export library did not load. Check your internet connection and try again.', 'error');
-                return;
-            }
-            const year = termAssessmentSelectedYear;
-            const termId = termAssessmentSelectedId;
-            const term = taGetTerm(year, termId);
-            if (!term) return showToast('Open a term first.', 'error');
-            const workbookData = taTermWorkbookRows(year, termId);
-            if (!workbookData.result.columns.length) {
-                return showToast('Select at least one assessment for CA before exporting.', 'error');
-            }
-
-            const workbook = XLSX.utils.book_new();
-            const worksheet = XLSX.utils.aoa_to_sheet(workbookData.rows);
-            worksheet['!cols'] = [
-                { wch: 28 }, { wch: 20 }, { wch: 20 },
-                ...workbookData.result.columns.map(() => ({ wch: 24 })),
-                { wch: 20 }, { wch: 20 }, { wch: 22 }
-            ];
-            XLSX.utils.book_append_sheet(workbook, worksheet, term.name.slice(0, 31));
-            const safeTerm = term.name.replace(/[^a-z0-9_-]/gi, '_');
-            XLSX.writeFile(workbook, `${year}_${safeTerm}_Assessment_Scores.xlsx`);
-            showToast(`${term.name} Excel score sheet downloaded.`, 'success');
-        }
-
-        function taRenderAnnualSummary() {
-            const container = document.getElementById('taAnnualSummary');
-            if (!container || !termAssessmentSelectedYear) return;
-            const annual = taBuildAnnualScores(termAssessmentSelectedYear);
-            const terms = annual.terms;
-            if (!terms.length) {
-                container.innerHTML = '<div style="padding:12px;color:#8b8fa3;font-size:11px;">Create terms under this academic year to see the annual summary.</div>';
-                return;
-            }
-            const headers = [
-                'Student Name', 'Phone Number', 'Exam Number',
-                ...terms.map(term => `${term.name} CA / ${taMoney(term.caMaximum)}`),
-                'Total Year Score', 'Total Possible CA'
-            ];
-            const thead = headers.map(header =>
-                `<th style="padding:9px;text-align:left;background:#f7f8fa;border-bottom:1px solid #e8eaf0;font-size:10px;white-space:nowrap;">${taEscape(header)}</th>`
-            ).join('');
-            const tbody = annual.rows.map(row => {
-                const values = [
-                    row.name, row.phone, row.examNumber,
-                    ...terms.map(term => taMoney(row.termScores[term.id] || 0)),
-                    taMoney(row.totalScore), taMoney(row.totalMaximum)
-                ];
-                return '<tr>' + values.map(value =>
-                    `<td style="padding:9px;border-bottom:1px solid #eef0f3;font-size:10px;white-space:nowrap;">${taEscape(value)}</td>`
-                ).join('') + '</tr>';
-            }).join('');
-            const selectedCount = terms.reduce((sum, term) => sum + term.result.columns.length, 0);
-            container.innerHTML = `
-                <div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0;">
-                    <span style="font-size:10px;padding:6px 10px;border-radius:20px;background:#f5f6f8;">${terms.length} term(s)</span>
-                    <span style="font-size:10px;padding:6px 10px;border-radius:20px;background:#f5f6f8;">${selectedCount} selected assessment(s)</span>
-                    <span style="font-size:10px;padding:6px 10px;border-radius:20px;background:#fff4df;color:#a36b17;">${annual.rows.length} student(s)</span>
-                </div>
-                <div style="overflow:auto;border:1px solid #eceef2;border-radius:12px;">
-                    <table style="width:100%;border-collapse:collapse;min-width:720px;">
-                        <thead><tr>${thead}</tr></thead>
-                        <tbody>${tbody || `<tr><td colspan="${headers.length}" style="padding:18px;text-align:center;color:#8b8fa3;">No student scores are available yet.</td></tr>`}</tbody>
-                    </table>
-                </div>
-                <p style="font-size:10px;color:#8b8fa3;margin-top:8px;">Annual score = sum of the student's CA scores from all terms created under ${taEscape(termAssessmentSelectedYear)}. The annual maximum is the sum of those terms' CA maximum scores.</p>`;
-        }
-
-        function taDownloadAnnualExcel() {
-            if (typeof XLSX === 'undefined') {
-                showToast('Excel export library did not load. Check your internet connection and try again.', 'error');
-                return;
-            }
-            const year = termAssessmentSelectedYear;
-            const annual = taBuildAnnualScores(year);
-            if (!annual.terms.length) return showToast('No terms are available for this year.', 'error');
-            const workbook = XLSX.utils.book_new();
-
-            annual.terms.forEach(term => {
-                const termData = taTermWorkbookRows(year, term.id);
-                const worksheet = XLSX.utils.aoa_to_sheet(termData.rows);
-                worksheet['!cols'] = [
-                    { wch: 28 }, { wch: 20 }, { wch: 20 },
-                    ...termData.result.columns.map(() => ({ wch: 24 })),
-                    { wch: 20 }, { wch: 20 }, { wch: 22 }
-                ];
-                XLSX.utils.book_append_sheet(workbook, worksheet, term.name.slice(0, 31));
-            });
-
-            const annualRows = [
-                [`${year} Annual Continuous Assessment Summary`],
-                ['Annual score is the sum of all term CA scores.'],
-                [],
-                [
-                    'Student Name', 'Student Phone Number', 'Student Exam Number',
-                    ...annual.terms.map(term => `${term.name} CA / ${taNumber(term.caMaximum)}`),
-                    'Total Year Score', 'Total Possible CA'
-                ]
-            ];
-            annual.rows.forEach(student => {
-                annualRows.push([
-                    student.name, student.phone, student.examNumber,
-                    ...annual.terms.map(term => Number((student.termScores[term.id] || 0).toFixed(2))),
-                    Number(student.totalScore.toFixed(2)),
-                    Number(student.totalMaximum.toFixed(2))
-                ]);
-            });
-            const annualSheet = XLSX.utils.aoa_to_sheet(annualRows);
-            annualSheet['!cols'] = [
-                { wch: 28 }, { wch: 20 }, { wch: 20 },
-                ...annual.terms.map(() => ({ wch: 20 })),
-                { wch: 20 }, { wch: 20 }
-            ];
-            XLSX.utils.book_append_sheet(workbook, annualSheet, 'Annual Summary');
-            XLSX.writeFile(workbook, `${year}_Annual_Assessment_Scores.xlsx`);
-            showToast(`${year} annual Excel workbook downloaded.`, 'success');
-        }
-
-        function taSetupEvents() {
-            const createYear = document.getElementById('taCreateYearBtn');
-            if (!createYear || createYear.dataset.bound) return;
-            createYear.dataset.bound = '1';
-
-            createYear.addEventListener('click', taCreateYear);
-            document.getElementById('taCreateTermBtn')?.addEventListener('click', taCreateTerm);
-            document.getElementById('taRefreshBtn')?.addEventListener('click', taLoadYears);
-            document.getElementById('taYearSelect')?.addEventListener('change', event => {
-                termAssessmentSelectedYear = event.target.value;
-                termAssessmentSelectedId = '';
-                const workspace = document.getElementById('taTermWorkspace');
-                if (workspace) workspace.style.display = 'none';
-                taShowSelectedYear();
-            });
-            document.getElementById('taCreateAssessmentBtn')?.addEventListener('click', taOpenAssessmentBuilder);
-            document.getElementById('taBackToTermsBtn')?.addEventListener('click', () => {
-                document.getElementById('taTermWorkspace').style.display = 'none';
-                termAssessmentSelectedId = '';
-                taRenderTerms();
-            });
-            document.getElementById('taViewScoresBtn')?.addEventListener('click', taRenderTermScoreSheet);
-            document.getElementById('taDownloadTermBtn')?.addEventListener('click', taDownloadTermExcel);
-            document.getElementById('taDownloadAnnualBtn')?.addEventListener('click', taDownloadAnnualExcel);
-        }
-
-        function taOpenManager() {
-            taSetupEvents();
-            taLoadYears();
-        }
-
-        // Make the manager available to the existing SPA router.
-        window.openTermAssessmentManager = taOpenManager;
-
-        // Preserve term context only for the assessment currently being created.
-        // Existing regular assessments remain unaffected and continue to use their
-        // original creation flow without any year or term metadata.
-        window.clearTermAssessmentContext = function() {
-            window._termAssessmentContext = null;
-        };
-
-        // Keep the selected year/term score sheet fresh when live Firebase listeners
-        // deliver newly submitted or marked assessment responses.
-        window.refreshTermAssessmentViews = function() {
-            if (document.getElementById('termAssessmentsSection')?.classList.contains('active')) {
-                if (termAssessmentSelectedId) taRenderTermWorkspace();
-                taRenderAnnualSummary();
-            }
-        };
-
-        // =====================================================================
-        // END YEAR / TERM ASSESSMENT MANAGEMENT
-        // =====================================================================
-
-
         setupRealtime();
         setupPromoWizard();
 
         console.log('✅ UTOM Admin — Fully optimized with decimal range support, multi-register support, subfolder payment/duration, ban-with-reason, floating player, payment auto-popup, live class sidebar link, and all features.');
+
+        // =====================================================================
+        // ACADEMIC YEAR / TERM CONTINUOUS ASSESSMENT ENGINE
+        // Data paths: academicYears/{year}/terms/{termId}; assessment metadata
+        // remains on assessments/{assessmentId}, preserving existing assessment
+        // creation, delivery, marking, history and student workflows.
+        // =====================================================================
+        let academicYears = [];
+        let academicActiveYear = '';
+        let academicActiveTerm = '';
+        let academicScoreRows = [];
+        const academicYearsRef = ref(db, 'academicYears');
+        const academicSafe = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+        const academicStudentName = (u) => `${u?.firstName || ''} ${u?.middleName || ''} ${u?.lastName || ''}`.replace(/\s+/g,' ').trim() || 'Unknown student';
+        const academicExamNo = (u, r) => u?.examNumber || u?.examNo || u?.studentExamNumber || u?.customFields?.examNumber || u?.customFields?.examNo || r?.studentInfo?.examNumber || r?.studentInfo?.examNo || r?.examNumber || '';
+        const academicPhone = (u, r) => u?.phone || u?.phoneNumber || r?.studentInfo?.phone || r?.phone || '';
+        const academicTermObject = () => academicYears.find(y => String(y.year) === String(academicActiveYear))?.terms?.find(t => t.id === academicActiveTerm);
+        const academicAssessmentTitle = a => `${(a?.name || 'Untitled assessment')} (${String(a?.type || 'assessment').replace(/^./,c=>c.toUpperCase())})`;
+        function academicLoadYears(){
+            onValue(academicYearsRef, snap => {
+                const raw=snap.val()||{};
+                academicYears=Object.entries(raw).map(([year,value])=>({year,...value,terms:Object.entries(value.terms||{}).map(([id,t])=>({id,...t}))})).sort((a,b)=>Number(b.year)-Number(a.year));
+                if(!academicActiveYear && academicYears.length) academicActiveYear=String(academicYears[0].year);
+                academicRenderSelectors(); academicRenderAssignments();
+            }, err=>console.error('Academic years listener:',err));
+        }
+        function academicRenderSelectors(){
+            const ys=document.getElementById('academicYearSelect'), ts=document.getElementById('academicTermSelect'), as=document.getElementById('academicAssessmentSelect');
+            if(!ys||!ts||!as)return;
+            const previousYear=academicActiveYear;
+            ys.innerHTML='<option value="">Select year</option>'+academicYears.map(y=>`<option value="${academicSafe(y.year)}">${academicSafe(y.year)}</option>`).join('');
+            if(academicYears.some(y=>String(y.year)===String(previousYear)))ys.value=String(previousYear);else{academicActiveYear='';ys.value='';}
+            const year=academicYears.find(y=>String(y.year)===String(academicActiveYear));
+            ts.innerHTML='<option value="">Select term</option>'+(year?.terms||[]).map(t=>`<option value="${academicSafe(t.id)}">${academicSafe(t.name)} · CA / ${Number(t.caMaximum)||0}</option>`).join('');
+            if(year?.terms?.some(t=>t.id===academicActiveTerm))ts.value=academicActiveTerm;else{academicActiveTerm='';ts.value='';}
+            as.innerHTML='<option value="">Select assessment</option>'+assessments.slice().sort((a,b)=>(a.name||'').localeCompare(b.name||'')).map(a=>`<option value="${academicSafe(a.id)}">${academicSafe(academicAssessmentTitle(a))}</option>`).join('');
+            const term=academicTermObject();
+            const label=document.getElementById('academicCurrentLabel');
+            const hint=document.getElementById('academicCurrentHint');
+            if(label)label.textContent=term?`${academicActiveYear} · ${term.name}`:'Select an academic year and term';
+            if(hint)hint.textContent=term?`Term CA maximum: ${term.caMaximum}. CA = (student marks earned ÷ total available marks) × ${term.caMaximum}. Year totals combine term CA points and weighted year assessments.`:'Term score = total marks earned ÷ total marks available × the CA maximum score set above.';
+        }
+        async function academicCreateTerm(){
+            const year=String(document.getElementById('academicYearInput')?.value||'').trim();
+            const name=String(document.getElementById('academicTermName')?.value||'').trim();
+            const caMaximum=Number(document.getElementById('academicTermWeight')?.value);
+            if(!/^20\d{2}$/.test(year)||!name||!Number.isFinite(caMaximum)||caMaximum<=0){showToast('Enter a valid academic year, term name and CA maximum score.', 'error');return;}
+            try{
+                const termRef=push(ref(db,`academicYears/${year}/terms`));
+                await set(termRef,{name,caMaximum,createdAt:Date.now(),createdBy:currentAdmin?.uid||'admin',assessments:{}});
+                if(!academicYears.some(y=>String(y.year)===year))await update(ref(db,`academicYears/${year}`),{createdAt:Date.now()});
+                academicActiveYear=year;academicActiveTerm=termRef.key;
+                document.getElementById('academicTermName').value='';
+                showToast(`${name} created under ${year}.`, 'success');
+                academicRenderSelectors();
+            }catch(e){showToast('Could not create term: '+e.message,'error');}
+        }
+        async function academicAddAssessment(){
+            const term=academicTermObject(); const id=document.getElementById('academicAssessmentSelect')?.value;
+            const role=document.getElementById('academicAssessmentRole')?.value||'ca';
+            const yearWeight=Number(document.getElementById('academicYearWeight')?.value)||0;
+            const ass=assessments.find(a=>a.id===id);
+            if(!term||!ass){showToast('Select an academic year, term and assessment first.','error');return;}
+            if(role==='year'&&yearWeight<=0){showToast('Set a year assessment weight greater than zero.','error');return;}
+            const metadata={academicYear:String(academicActiveYear),academicTermId:term.id,academicTermName:term.name,academicRole:role,academicYearWeight:role==='year'?yearWeight:0,academicLinkedAt:Date.now()};
+            try{
+                const updates={};
+                updates[`assessments/${id}/academicYear`]=metadata.academicYear;
+                updates[`assessments/${id}/academicTermId`]=metadata.academicTermId;
+                updates[`assessments/${id}/academicTermName`]=metadata.academicTermName;
+                updates[`assessments/${id}/academicRole`]=metadata.academicRole;
+                updates[`assessments/${id}/academicYearWeight`]=metadata.academicYearWeight;
+                updates[`academicYears/${academicActiveYear}/terms/${term.id}/assessments/${id}`]={assessmentId:id,role,yearWeight:metadata.academicYearWeight,linkedAt:Date.now()};
+                await update(ref(db),updates);
+                showToast(`${ass.name} added to ${term.name} as ${role==='ca'?'continuous assessment':'year assessment'}.`,'success');
+                academicRenderAssignments();
+            }catch(e){showToast('Could not add assessment: '+e.message,'error');}
+        }
+        async function academicRemoveAssessment(id){
+            const ass=assessments.find(a=>a.id===id); if(!ass)return;
+            const year=ass.academicYear, termId=ass.academicTermId;
+            if(!year||!termId)return;
+            if(!confirm(`Remove ${ass.name} from this academic term? The assessment itself will not be deleted.`))return;
+            try{const updates={};updates[`academicYears/${year}/terms/${termId}/assessments/${id}`]=null;['academicYear','academicTermId','academicTermName','academicRole','academicYearWeight','academicLinkedAt'].forEach(k=>updates[`assessments/${id}/${k}`]=null);await update(ref(db),updates);showToast('Assessment removed from academic term.','success');academicRenderAssignments();}catch(e){showToast('Remove failed: '+e.message,'error');}
+        }
+        function academicResponsesFor(assessmentId){return assessmentResponses.filter(r=>r.assessmentId===assessmentId&&(r.status==='ended'||r.status==='completed'));}
+        function academicBuildTermRows(){
+            const term=academicTermObject();if(!term)return[];
+            const links=Object.entries(term.assessments||{}).map(([id,v])=>({id,...v}));
+            const ca=links.filter(x=>x.role==='ca');
+            const students=new Map();
+            ca.forEach(link=>academicResponsesFor(link.id).forEach(r=>{if(!students.has(r.userId))students.set(r.userId,{userId:r.userId,assessments:{}});students.get(r.userId).assessments[link.id]=r;}));
+            return [...students.values()].map(row=>{
+                const user=users.find(u=>u.uid===row.userId)||{};let earned=0,available=0;
+                ca.forEach(link=>{const ass=assessments.find(a=>a.id===link.id);const response=row.assessments[link.id];if(ass){available+=Number(ass.totalMarks)||0;if(response)earned+=Number(response.score)||0;}});
+                const termScore=available>0?(earned/available)*(Number(term.caMaximum)||0):0;
+                return {...row,name:academicStudentName(user),phone:academicPhone(user),examNumber:academicExamNo(user,Object.values(row.assessments)[0]),earned,available,termScore};
+            }).sort((a,b)=>a.name.localeCompare(b.name));
+        }
+        function academicRenderAssignments(){
+            const term=academicTermObject();const box=document.getElementById('academicAssessmentAssignments');if(!box)return;
+            if(!term){box.innerHTML='<div class="academic-empty">Choose a year and term to manage its assessments and score sheet.</div>';return;}
+            const links=Object.entries(term.assessments||{}).map(([id,v])=>({id,...v}));
+            box.innerHTML=links.length?links.map(link=>{const a=assessments.find(x=>x.id===link.id);return `<div class="academic-assignment"><div><strong>${academicSafe(a?academicAssessmentTitle(a):'Assessment unavailable')}</strong><small>${link.role==='ca'?'Continuous Assessment':'Year assessment'}${link.role==='year'?` · Weight ${Number(link.yearWeight)||0}`:''} · ${academicResponsesFor(link.id).length} completed scripts</small></div><button type="button" data-academic-remove="${academicSafe(link.id)}"><i class="fas fa-unlink"></i> Remove</button></div>`;}).join(''):'<div class="academic-empty">No assessments linked to this term yet. Create an assessment using the normal Test / Quiz / Exam / Assignment buttons, then add it here.</div>';
+            box.querySelectorAll('[data-academic-remove]').forEach(btn=>btn.addEventListener('click',()=>academicRemoveAssessment(btn.dataset.academicRemove)));
+        }
+        function academicShowTermSheet(){
+            const term=academicTermObject(),box=document.getElementById('academicScoreSheet');if(!term){showToast('Select a term first.','error');return;}
+            const links=Object.entries(term.assessments||{}).map(([id,v])=>({id,...v}));const ca=links.filter(x=>x.role==='ca');const rows=academicBuildTermRows();academicScoreRows=rows;
+            const headers=ca.map(x=>assessments.find(a=>a.id===x.id)).filter(Boolean);
+            let html=`<table><thead><tr><th>Student name</th><th>Student phone number</th><th>Student exam number</th>${headers.map(a=>`<th>${academicSafe(academicAssessmentTitle(a))}<br><small>Score / ${Number(a.totalMarks)||0}</small></th>`).join('')}<th>Total term score / ${Number(term.caMaximum)||0}</th></tr></thead><tbody>`;
+            if(!rows.length)html+=`<tr><td colspan="${4+headers.length}" class="academic-empty">No completed CA assessment scripts found for this term.</td></tr>`;
+            rows.forEach(row=>{html+=`<tr><td>${academicSafe(row.name)}</td><td>${academicSafe(row.phone)}</td><td>${academicSafe(row.examNumber)}</td>${headers.map(a=>{const r=row.assessments[a.id];return `<td>${r?Number(r.score)||0:'—'} / ${Number(a.totalMarks)||0}</td>`;}).join('')}<td>${row.termScore.toFixed(2)}</td></tr>`;});
+            html+='</tbody></table>';box.innerHTML=html;box.style.display='block';
+        }
+        function academicYearRows(){
+            const year=academicYears.find(y=>String(y.year)===String(academicActiveYear));if(!year)return[];
+            const termRows=(year.terms||[]).map(t=>({term:t,rows:academicBuildRowsForTerm(t)}));
+            const yearlyAssessments=assessments.filter(a=>String(a.academicYear)===String(academicActiveYear)&&a.academicRole==='year');
+            const ids=new Set();termRows.forEach(t=>t.rows.forEach(r=>ids.add(r.userId)));yearlyAssessments.forEach(a=>academicResponsesFor(a.id).forEach(r=>ids.add(r.userId)));
+            return [...ids].map(uid=>{const user=users.find(u=>u.uid===uid)||{};let total=0;const terms={};termRows.forEach(t=>{const row=t.rows.find(r=>r.userId===uid);const val=row?.termScore||0;terms[t.term.name]=val;total+=val;});const extra={};yearlyAssessments.forEach(a=>{const r=academicResponsesFor(a.id).find(x=>x.userId===uid);const pct=Number(a.totalMarks)>0?(Number(r?.score)||0)/Number(a.totalMarks):0;const points=pct*(Number(a.academicYearWeight)||0);extra[a.id]={score:r?.score??'',total:a.totalMarks||0,points};total+=points;});return{userId:uid,name:academicStudentName(user),phone:academicPhone(user),examNumber:academicExamNo(user),terms,extra,total};}).sort((a,b)=>a.name.localeCompare(b.name));
+        }
+        function academicBuildRowsForTerm(term){
+            const ca=Object.entries(term.assessments||{}).filter(([,v])=>v.role==='ca');const students=new Map();ca.forEach(([id])=>academicResponsesFor(id).forEach(r=>{if(!students.has(r.userId))students.set(r.userId,{userId:r.userId,assessments:{}});students.get(r.userId).assessments[id]=r;}));
+            return [...students.values()].map(row=>{let earned=0,available=0;ca.forEach(([id])=>{const a=assessments.find(x=>x.id===id),r=row.assessments[id];if(a){available+=Number(a.totalMarks)||0;if(r)earned+=Number(r.score)||0;}});return{...row,termScore:available?(earned/available)*(Number(term.caMaximum)||0):0};});
+        }
+        async function academicLoadXLSX(){
+            if(window.XLSX)return window.XLSX;
+            await new Promise((resolve,reject)=>{const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';sc.onload=resolve;sc.onerror=()=>reject(new Error('Excel export library could not be loaded. Check your internet connection.'));document.head.appendChild(sc);});
+            return window.XLSX;
+        }
+        async function academicDownloadTerm(){
+            const term=academicTermObject();if(!term){showToast('Select a term first.','error');return;}
+            try{const XLSX=await academicLoadXLSX();const rows=academicBuildTermRows();const links=Object.entries(term.assessments||{}).filter(([,v])=>v.role==='ca');const ca=links.map(([id])=>assessments.find(a=>a.id===id)).filter(Boolean);
+                const data=[['ACADEMIC YEAR',academicActiveYear],['TERM',term.name],['CONTINUOUS ASSESSMENT MAXIMUM',Number(term.caMaximum)||0],[],['Student Name','Student Phone Number','Student Exam Number',...ca.map(academicAssessmentTitle),'Total Term Score']];
+                rows.forEach(r=>data.push([r.name,r.phone,r.examNumber,...ca.map(a=>r.assessments[a.id]?Number(r.assessments[a.id].score)||0:''),Number(r.termScore.toFixed(2))]));
+                const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(data),String(term.name||'Term 1').slice(0,31));XLSX.writeFile(wb,`UTOM_${academicActiveYear}_${String(term.name).replace(/[^a-z0-9_-]/gi,'_')}_CA_Scores.xlsx`);showToast('Term Excel score sheet downloaded.','success');
+            }catch(e){showToast(e.message,'error');}
+        }
+        async function academicDownloadYear(){
+            const year=academicYears.find(y=>String(y.year)===String(academicActiveYear));if(!year){showToast('Select an academic year first.','error');return;}
+            try{const XLSX=await academicLoadXLSX();const rows=academicYearRows();const terms=year.terms||[];const extra=assessments.filter(a=>String(a.academicYear)===String(academicActiveYear)&&a.academicRole==='year');const data=[['ACADEMIC YEAR',academicActiveYear],[],['Student Name','Student Phone Number','Student Exam Number',...terms.map(t=>`${t.name} CA / ${Number(t.caMaximum)||0}`),...extra.map(a=>`${academicAssessmentTitle(a)} / ${Number(a.academicYearWeight)||0}`),'Total Year Score']];
+                rows.forEach(r=>data.push([r.name,r.phone,r.examNumber,...terms.map(t=>Number((r.terms[t.name]||0).toFixed(2))),...extra.map(a=>r.extra[a.id]?.points?Number(r.extra[a.id].points.toFixed(2)):0),Number(r.total.toFixed(2))]));
+                const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(data),String(academicActiveYear).slice(0,31));XLSX.writeFile(wb,`UTOM_${academicActiveYear}_Annual_Scores.xlsx`);showToast('Annual Excel score sheet downloaded.','success');
+            }catch(e){showToast(e.message,'error');}
+        }
+        document.getElementById('createAcademicTermBtn')?.addEventListener('click',academicCreateTerm);
+        document.getElementById('academicYearSelect')?.addEventListener('change',e=>{academicActiveYear=e.target.value;academicActiveTerm='';academicRenderSelectors();academicRenderAssignments();document.getElementById('academicScoreSheet').style.display='none';});
+        document.getElementById('academicTermSelect')?.addEventListener('change',e=>{academicActiveTerm=e.target.value;academicRenderSelectors();academicRenderAssignments();document.getElementById('academicScoreSheet').style.display='none';});
+        document.getElementById('addAssessmentToTermBtn')?.addEventListener('click',academicAddAssessment);
+        document.getElementById('refreshAcademicViewBtn')?.addEventListener('click',()=>{academicRenderSelectors();academicRenderAssignments();academicShowTermSheet();});
+        document.getElementById('viewTermScoreBtn')?.addEventListener('click',academicShowTermSheet);
+        document.getElementById('downloadTermScoreBtn')?.addEventListener('click',academicDownloadTerm);
+        document.getElementById('downloadYearScoreBtn')?.addEventListener('click',academicDownloadYear);
+        // Refresh academic controls whenever the existing assessment or response cache updates.
+        const academicOriginalRenderDashboard=renderTestExamsDashboard;
+        renderTestExamsDashboard=function(){academicOriginalRenderDashboard();academicRenderSelectors();academicRenderAssignments();};
+        academicLoadYears();
+
+        // =====================================================================
+        // COLLAPSIBLE ASSESSMENT FOLDER DROPDOWNS
+        // =====================================================================
+        function academicInstallFolderDropdown(wrapId,listId){
+            const wrap=document.getElementById(wrapId);if(!wrap||wrap.dataset.dropdownReady==='1')return;
+            const list=document.getElementById(listId);if(!list)return;
+            wrap.dataset.dropdownReady='1';wrap.classList.add('academic-folders-collapsed');
+            const btn=document.createElement('button');btn.type='button';btn.className='assessment-folders-toggle';btn.innerHTML='<i class="fas fa-folder"></i> Folders <i class="fas fa-chevron-down"></i>';
+            btn.addEventListener('click',()=>{const open=wrap.classList.toggle('academic-folders-open');wrap.classList.toggle('academic-folders-collapsed',!open);btn.innerHTML=`<i class="fas fa-folder"></i> Folders <i class="fas fa-chevron-${open?'up':'down'}"></i>`;});
+            wrap.insertBefore(btn,list);
+        }
+        const academicOldFolderRender=renderAssessmentFoldersBar;
+        renderAssessmentFoldersBar=function(){academicOldFolderRender();const parent=document.getElementById('assessmentFoldersList')?.parentElement;if(parent&&!parent.id)parent.id='academicAssessmentFoldersBar';academicInstallFolderDropdown(parent?.id||'academicAssessmentFoldersBar','assessmentFoldersList');};
+        const academicOldHistoryFolderRender=renderHistoryFoldersBar;
+        renderHistoryFoldersBar=function(){academicOldHistoryFolderRender();academicInstallFolderDropdown('historyFoldersBarWrap','historyFoldersList');};
+        setTimeout(()=>{const parent=document.getElementById('assessmentFoldersList')?.parentElement;if(parent&&!parent.id)parent.id='academicAssessmentFoldersBar';academicInstallFolderDropdown(parent?.id||'academicAssessmentFoldersBar','assessmentFoldersList');academicInstallFolderDropdown('historyFoldersBarWrap','historyFoldersList');},0);
+
+        // =====================================================================
+        // DETAILED NOTIFICATION PRESENTATION
+        // =====================================================================
+        const academicOriginalNotifRenderer=renderNotificationsSidebar;
+        renderNotificationsSidebar=function(){
+            const body=document.getElementById('notifSidebarBody');if(!body)return;
+            if(!notifications.length){body.innerHTML='<div class="notif-empty"><i class="fas fa-bell-slash"></i>No notifications yet</div>';return;}
+            body.innerHTML=notifications.slice().reverse().map((n,idx)=>{
+                const id=n.id||`notif_${idx}`,read=readNotifications.has(id);const raw=String(n.message||'Notification');
+                const title=n.title||raw.replace(/^[^a-zA-Z0-9]+/,'').split(/[.!—–:]/)[0].slice(0,72)||'Update';
+                const detail=n.description||raw;
+                const stamp=n.timestamp?(typeof n.timestamp==='number'?n.timestamp:Date.parse(n.timestamp)):0;
+                const time=stamp&&!Number.isNaN(stamp)?new Date(stamp).toLocaleString():'';
+                return `<div class="notif-item" data-notifid="${academicSafe(id)}" data-read="${read?'true':'false'}"><span class="notif-dot ${read?'read':''}"></span><div class="notif-text"><span class="notif-title">${academicSafe(title)}</span><span class="notif-detail">${academicSafe(detail)}</span>${time?`<span class="notif-time"><i class="far fa-clock"></i> ${academicSafe(time)}</span>`:''}</div></div>`;
+            }).join('');
+            body.querySelectorAll('.notif-item').forEach(el=>el.addEventListener('click',async()=>{const id=el.dataset.notifid;if(!id||readNotifications.has(id))return;readNotifications.add(id);await set(ref(db,`system/readNotifications/${id}`),true);updateNotifBadge();renderNotificationsSidebar();}));
+        };
+
     </script>
 </body>
 </html>
-
