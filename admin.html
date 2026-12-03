@@ -24029,6 +24029,12 @@ function renderOngoingList() {
 
         // ---- STUDENT SCRIPT VIEWER (with manual marking) ----
         function renderStudentScript(responseId, manualMark = false) {
+    const scriptContainer = document.getElementById('studentScriptContainer');
+    if (!scriptContainer) {
+        console.error('[UTOM] Script viewer container #studentScriptContainer was not found.');
+        return;
+    }
+    try {
     const response = assessmentResponses.find(r => r.id === responseId);
     if (!response) {
         document.getElementById('studentScriptContainer').innerHTML =
@@ -24049,14 +24055,19 @@ function renderOngoingList() {
     const percent = total > 0 ? Math.round((score / total) * 100) : 0;
 
     let allQuestions = [];
-    if (ass.sections) {
-        ass.sections.forEach(sec => {
-            sec.questions.forEach(q => {
-                allQuestions.push({ ...q, section: sec.name });
+    // Accept both the current array format and older/malformed section records.
+    if (Array.isArray(ass.sections) && ass.sections.length) {
+        ass.sections.forEach((sec, sectionIndex) => {
+            const sectionQuestions = Array.isArray(sec?.questions) ? sec.questions : [];
+            sectionQuestions.forEach(q => {
+                if (q && typeof q === 'object') {
+                    allQuestions.push({ ...q, section: sec.name || `Section ${sectionIndex + 1}` });
+                }
             });
         });
-    } else if (ass.questions) {
-        allQuestions = ass.questions.map(q => ({ ...q, section: 'General' }));
+    } else if (Array.isArray(ass.questions)) {
+        allQuestions = ass.questions.filter(q => q && typeof q === 'object')
+            .map(q => ({ ...q, section: 'General' }));
     }
 
     const answers = response.answers || {};
@@ -24098,9 +24109,9 @@ function renderOngoingList() {
         } else if (q.type === 'mcq') {
             correctAnswerDisplay = (typeof q.correct === 'number' && q.options) ? (q.options[q.correct] || '') : String(q.correct || '');
         } else if (q.type === 'matching') {
-            correctAnswerDisplay = (q.options || []).map(p => `${p.left} ↔ ${p.right}`).join('; ');
+            correctAnswerDisplay = (Array.isArray(q.options) ? q.options : []).map(p => `${p?.left ?? ''} ↔ ${p?.right ?? ''}`).join('; ');
         } else if (q.type === 'ordering') {
-            correctAnswerDisplay = (q.options || []).map((x, i) => `${i+1}. ${x}`).join('; ');
+            correctAnswerDisplay = (Array.isArray(q.options) ? q.options : []).map((x, i) => `${i + 1}. ${x}`).join('; ');
         } else {
             correctAnswerDisplay = (q.correct !== undefined && q.correct !== null) ? String(q.correct) : '';
         }
@@ -24109,7 +24120,7 @@ function renderOngoingList() {
         let partResults = null;
         if (q.type === 'multi-answer' && Array.isArray(q.options)) {
             const studentArr = Array.isArray(answer) ? answer : [];
-            partResults = q.options.map((part, pi) => {
+            partResults = (Array.isArray(q.options) ? q.options : []).map((part, pi) => {
                 const studentVal = (studentArr[pi] !== undefined ? studentArr[pi] : '').toString().trim();
                 let partCorrect = false;
                 if (part.rangeMin !== undefined && part.rangeMax !== undefined) {
@@ -24190,14 +24201,18 @@ function renderOngoingList() {
         const answer = answers[qKey];
         let answerDisplay = 'Not answered';
         if (q.type === 'multi-answer' && Array.isArray(answer)) {
-            answerDisplay = q.options.map((part, i) => {
-                const val = answer[i] || '';
-                return `${part.label}: ${val}`;
-            }).join('; ');
+            answerDisplay = (Array.isArray(q.options) ? q.options : []).map((part, i) => {
+                const val = answer[i] ?? '';
+                return `${part?.label || `Part ${i + 1}`}: ${val}`;
+            }).join('; ') || 'Not answered';
         } else if (q.type === 'matching' && typeof answer === 'object' && answer !== null) {
-            answerDisplay = Object.entries(answer).map(([k, v]) => `${q.options[k]?.left || k} → ${q.options[v]?.right || v}`).join('; ');
+            const options = Array.isArray(q.options) ? q.options : [];
+            answerDisplay = Object.entries(answer).map(([k, v]) =>
+                `${options[k]?.left || k} → ${options[v]?.right || v}`
+            ).join('; ') || 'Not answered';
         } else if (q.type === 'ordering' && Array.isArray(answer)) {
-            answerDisplay = answer.map((i, pos) => `${pos+1}. ${q.options[i]}`).join('; ');
+            const options = Array.isArray(q.options) ? q.options : [];
+            answerDisplay = answer.map((i, pos) => `${pos + 1}. ${options[i] ?? i}`).join('; ') || 'Not answered';
         } else {
             answerDisplay = answer || 'Not answered';
         }
@@ -24462,6 +24477,17 @@ function renderOngoingList() {
             }
         });
     });
+    } catch (scriptError) {
+        console.error('[UTOM] Could not render student script:', scriptError);
+        scriptContainer.innerHTML = `
+            <div style="max-width:760px;margin:24px auto;padding:24px;border-radius:18px;background:#fff;border:1px solid #f1c7c7;box-shadow:0 8px 28px rgba(0,0,0,.06);">
+                <div style="font-size:28px;color:#d64545;margin-bottom:8px;"><i class="fas fa-file-circle-exclamation"></i></div>
+                <h3 style="margin:0 0 8px;color:#1a1d28;">This script could not be displayed</h3>
+                <p style="margin:0;color:#5f6377;line-height:1.6;">The saved response contains a question or answer format the viewer could not process. The error has been logged in the browser console.</p>
+                <button type="button" class="btn-outline" style="margin-top:16px;padding:9px 18px;" onclick="showSection('history')"><i class="fas fa-arrow-left"></i> Back to History</button>
+            </div>`;
+    }
+
 }
         // ---- Download Assessment as colorful HTML (with cover page, A4) ----
                 function downloadAssessmentHTML(responseId) {
