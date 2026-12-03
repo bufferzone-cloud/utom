@@ -7567,15 +7567,23 @@ body.dark-mode .popup-choice-btn {
                     </div>
                 </div>
 
-                <div class="form-row" style="display:none;">
-    <label style="font-weight:600;font-size:12px;">Applies to:</label>
-    <select id="promoApplicableTo" style="flex:1;">
-        <option value="all">All (courses + subfolders)</option>
+                <div class="form-row" id="promoLearningScopeRow" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px;border:1px solid rgba(212,149,42,.28);border-radius:12px;background:rgba(245,176,66,.06);">
+    <label style="font-weight:700;font-size:12px;min-width:130px;">Learning content covered:</label>
+    <select id="promoApplicableTo" style="flex:1;min-width:190px;">
+        <option value="all">All learning content (programs, courses and subfolders)</option>
         <option value="courses">All Courses</option>
         <option value="subfolders">All Subfolders</option>
+        <option value="specific-program">A Specific Program</option>
         <option value="specific-course">A Specific Course</option>
         <option value="specific-subfolder">A Specific Subfolder</option>
     </select>
+    <small style="width:100%;color:#8b8fa3;font-size:10px;">This is separate from the audience above. For example, select a register or individual students, then choose the program, course or subfolder they can access at the promotional price.</small>
+</div>
+
+<!-- Specific Program picker for the learning-content scope. -->
+<div class="form-row" id="promoSpecificProgramRow" style="display:none;">
+    <label style="font-weight:600;font-size:12px;min-width:120px;">Select program:</label>
+    <select id="promoSpecificProgramId" style="flex:1;"><option value="">-- Choose a program --</option></select>
 </div>
 
 <!-- NEW: Specific Course picker -->
@@ -17192,7 +17200,12 @@ function buildPromoPreview(){
  const a=promoAudienceData(), type=document.getElementById('promoType').value, value=document.getElementById('promoDiscountValue').value;
  const discount=type==='free'?'FREE ACCESS':`${value}${document.getElementById('promoDiscountType').value==='percentage'?'%':' ZMW'} OFF`;
  const start=document.getElementById('promoStartDate').value, end=document.getElementById('promoEndDate').value;
- document.getElementById('promoPreviewCard').innerHTML=`<small style="color:#a36b17;font-weight:800;">PROMOTION PREVIEW</small><h3 style="font-size:20px;margin:6px 0;">${escapeHtml(document.getElementById('promoName').value)}</h3><div style="font-size:18px;color:#d4952a;font-weight:900;">${escapeHtml(discount)}</div><p style="font-size:12px;margin:10px 0;">Audience / target: <strong>${escapeHtml(promoAudienceDescription(a))}</strong></p><p style="font-size:12px;">Promo code: <strong>${escapeHtml(document.getElementById('promoCode').value||'No code')}</strong></p><p style="font-size:12px;">Usage: <strong>${document.getElementById('promoUsageLimitPerUser')?.value==='multiple'?'Multiple uses per student':'Once per student'}</strong></p><small>Starts: ${start?new Date(start).toLocaleString():'Not set'}<br>Ends: ${end?new Date(end).toLocaleString():'Not set'}</small>`;
+ const applies=document.getElementById('promoApplicableTo').value;
+ const programName=programs.find(x=>x.id===document.getElementById('promoSpecificProgramId').value)?.name||'';
+ const courseName=courses.find(x=>x.id===document.getElementById('promoSpecificCourseId').value)?.name||'';
+ const folderName=subfolders.find(x=>x.id===document.getElementById('promoSpecificSubfolderId').value)?.name||'';
+ const contentLabel=applies==='specific-program'?`Specific program: ${programName}`:applies==='specific-course'?`Specific course: ${courseName}`:applies==='specific-subfolder'?`Specific subfolder: ${folderName}`:applies==='courses'?'All courses':applies==='subfolders'?'All subfolders':'All learning content';
+ document.getElementById('promoPreviewCard').innerHTML=`<small style="color:#a36b17;font-weight:800;">PROMOTION PREVIEW</small><h3 style="font-size:20px;margin:6px 0;">${escapeHtml(document.getElementById('promoName').value)}</h3><div style="font-size:18px;color:#d4952a;font-weight:900;">${escapeHtml(discount)}</div><p style="font-size:12px;margin:10px 0;">Recipients: <strong>${escapeHtml(promoAudienceDescription(a))}</strong></p><p style="font-size:12px;margin:6px 0;">Learning content covered: <strong>${escapeHtml(contentLabel)}</strong></p><p style="font-size:12px;">Promo code: <strong>${escapeHtml(document.getElementById('promoCode').value||'No code')}</strong></p><p style="font-size:12px;">Usage: <strong>${document.getElementById('promoUsageLimitPerUser')?.value==='multiple'?'Multiple uses per student':'Once per student'}</strong></p><small>Starts: ${start?new Date(start).toLocaleString():'Not set'}<br>Ends: ${end?new Date(end).toLocaleString():'Not set'}</small>`;
 }
 function setupPromoWizard(){
  const type=document.getElementById('promoAudienceType');if(!type||type.dataset.bound)return;type.dataset.bound='1';
@@ -17262,6 +17275,14 @@ function promoGenerateCode() {
 
 /* ---------- Specific course / subfolder pickers ---------- */
 function refreshPromoApplicableItemSelects() {
+    const programSelect = document.getElementById('promoSpecificProgramId');
+    if (programSelect) {
+        const prev = programSelect.value;
+        programSelect.innerHTML = '<option value="">-- Choose a program --</option>' +
+            programs.map(program => `<option value="${program.id}">${escapeHtml(programQualificationName(program) + ' · ' + program.name)}</option>`).join('');
+        if (prev) programSelect.value = prev;
+    }
+
     const courseSelect = document.getElementById('promoSpecificCourseId');
     if (courseSelect) {
         const prev = courseSelect.value;
@@ -17289,6 +17310,7 @@ function refreshPromoApplicableItemSelects() {
 
 /* Show/hide the correct picker when "Applies to" changes */
 document.getElementById('promoApplicableTo').addEventListener('change', function () {
+    document.getElementById('promoSpecificProgramRow').style.display  = this.value === 'specific-program'   ? '' : 'none';
     document.getElementById('promoSpecificCourseRow').style.display    = this.value === 'specific-course'    ? '' : 'none';
     document.getElementById('promoSpecificSubfolderRow').style.display = this.value === 'specific-subfolder' ? '' : 'none';
 });
@@ -17341,6 +17363,10 @@ function renderPromotionsList() {
     if (p.applicableTo === 'all')              return 'Courses & Subfolders';
     if (p.applicableTo === 'courses')          return 'All Courses';
     if (p.applicableTo === 'subfolders')       return 'All Subfolders';
+    if (p.applicableTo === 'specific-program') {
+        const program = programs.find(x => x.id === p.applicableProgramId);
+        return `🎓 Program: ${program ? program.name : '(deleted)'}`;
+    }
     if (p.applicableTo === 'specific-course') {
         const c = courses.find(x => x.id === p.applicableCourseId);
         return `🎯 Course: ${c ? c.name : '(deleted)'}`;
@@ -17499,6 +17525,7 @@ function openPromoForm(editId = null, preserve = false) {
 
         // NEW: populate the specific course/subfolder pickers
         refreshPromoApplicableItemSelects();
+        document.getElementById('promoSpecificProgramId').value  = p.applicableProgramId  || '';
         document.getElementById('promoSpecificCourseId').value    = p.applicableCourseId    || '';
         document.getElementById('promoSpecificSubfolderId').value = p.applicableSubfolderId || '';
         // trigger visibility
@@ -17636,14 +17663,18 @@ document.getElementById('promoSelectNext').addEventListener('click', () => {
     const badge = document.getElementById('promoRecipientBadge');
     if (promoSelectionMode === 'selected') {
         tt.value = 'selected';
+        document.getElementById('promoScopeType').value = 'students';
+        document.getElementById('promoScopeId').value = '';
         document.getElementById('promoTargetUsers').value = JSON.stringify([...promoSelectedUsers]);
         badge.innerHTML = `🎯 ${promoSelectedUsers.size} user(s)`;
     } else {
         tt.value = 'register';
+        document.getElementById('promoScopeType').value = 'register';
+        document.getElementById('promoScopeId').value = [...promoSelectedRegisters][0] || '';
         document.getElementById('promoTargetRegisters').value = JSON.stringify([...promoSelectedRegisters]);
         badge.innerHTML = `📚 ${promoSelectedRegisters.size} register(s)`;
     }
-    openPromoForm(null, true);   // ⬅️ preserve = true
+    openPromoForm(null, true);   // Keep the selected audience and its IDs.
 });
 
 document.getElementById('promoComposeBack').addEventListener('click', resetPromoFlow);
@@ -17664,12 +17695,14 @@ document.getElementById('promoForm').addEventListener('submit', async (e) => {
 
     // ---- NEW: validate specific course / subfolder ----
     const audienceScope = document.getElementById('promoScopeType')?.value || 'all';
-    const applicableTo = audienceScope === 'course' ? 'specific-course' : audienceScope === 'subfolder' ? 'specific-subfolder' : document.getElementById('promoApplicableTo').value;
-    const applicableCourseId = audienceScope === 'course' ? (document.getElementById('promoScopeId').value || '') :
-        (applicableTo === 'specific-course' ? document.getElementById('promoSpecificCourseId').value : '');
-    const applicableSubfolderId = audienceScope === 'subfolder' ? (document.getElementById('promoScopeId').value || '') :
-        (applicableTo === 'specific-subfolder' ? document.getElementById('promoSpecificSubfolderId').value : '');
+    const applicableTo = document.getElementById('promoApplicableTo').value;
+    const applicableProgramId = applicableTo === 'specific-program' ? document.getElementById('promoSpecificProgramId').value : '';
+    const applicableCourseId = applicableTo === 'specific-course' ? document.getElementById('promoSpecificCourseId').value : '';
+    const applicableSubfolderId = applicableTo === 'specific-subfolder' ? document.getElementById('promoSpecificSubfolderId').value : '';
 
+    if (applicableTo === 'specific-program' && !applicableProgramId) {
+        showToast('Please select a program.', 'error'); return;
+    }
     if (applicableTo === 'specific-course' && !applicableCourseId) {
         showToast('Please select a course.', 'error'); return;
     }
@@ -17682,9 +17715,10 @@ document.getElementById('promoForm').addEventListener('submit', async (e) => {
         type,
         discountType,
         discountValue,
-        applicableTo,                        // 'all' | 'courses' | 'subfolders' | 'specific-course' | 'specific-subfolder'
-        applicableCourseId,                  // NEW
-        applicableSubfolderId,               // NEW
+        applicableTo,                        // all | courses | subfolders | specific-program | specific-course | specific-subfolder
+        applicableProgramId,                 // selected learning program, separate from recipient audience
+        applicableCourseId,
+        applicableSubfolderId,
         promoCode: (document.getElementById('promoCode').value || '').trim().toUpperCase(),
         startDate: document.getElementById('promoStartDate').value ? new Date(document.getElementById('promoStartDate').value).getTime() : null,
         endDate:   document.getElementById('promoEndDate').value   ? new Date(document.getElementById('promoEndDate').value).getTime()   : null,
@@ -24065,14 +24099,17 @@ function renderOngoingList() {
         .academic-ca-card-actions .academic-preview-btn { background:#fff8ed; border-color:#f4d49e; color:#9a6418; }
         /* ===== ADMIN SCRIPT VIEW: MATCH STUDENT A4 BOOKLET AND ENABLE SCROLL ===== */
         .app-content {
+            flex:1 1 0% !important;
+            min-height:0 !important;
+            height:auto !important;
+            max-height:none !important;
             overflow-y:auto !important;
             overflow-x:hidden !important;
-            min-height:0 !important;
-            height:100%;
             overscroll-behavior-y:contain;
             -webkit-overflow-scrolling:touch;
             touch-action:pan-y;
             scroll-behavior:smooth;
+            position:relative;
         }
         .app-content > .section,
         .app-content > .section.active {
@@ -24081,13 +24118,20 @@ function renderOngoingList() {
             overflow:visible;
             touch-action:pan-y;
         }
-        #testExamsSection, #studentScriptSection, #caPageSection {
+        #testExamsSection, #historySection, #studentScriptSection, #caPageSection {
+            min-height:100%;
+            height:auto !important;
+            overflow:visible !important;
+            padding-bottom:30px;
+        }
+        #historyListContainer,
+        #studentScriptContainer {
+            width:100%;
             min-height:100%;
             height:auto;
             overflow:visible;
-            padding-bottom:30px;
+            touch-action:pan-y;
         }
-        #studentScriptContainer { width:100%; min-height:100%; overflow:visible; touch-action:pan-y; }
         .utom-admin-script-root {
             font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
             color:#1a1d28; width:100%; max-width:900px; margin:0 auto 24px;
@@ -25805,3 +25849,353 @@ window.addEventListener('hashchange', () => {
     </script>
 </body>
 </html>
+
+<!--
+UTOM ANNUAL SCORE SHEET — IMPLEMENTATION / MAINTENANCE NOTES
+
+STUDENT IDENTITY FIELD MAPPING (MATCHES THE STUDENT PORTAL)
+1. Student portal loadUserData(uid) reads users/{uid} from Firebase Realtime Database.
+2. The profile page sets custom = userData.customFields || {}.
+3. Its personal information list explicitly includes the keys nrc and studentId.
+4. The header student number is read from custom.studentId.
+5. Therefore this admin score sheet reads customFields.studentId as Student Exam Number
+   and customFields.nrc as NRC Number. Top-level legacy fields and response-level
+   studentInfo values are only fallbacks for older records.
+6. The admin never fabricates either identifier. If the profile field is empty, the
+   sheet displays an empty cell so staff can identify incomplete student records.
+
+ANNUAL CONTINUOUS ASSESSMENT DISPLAY
+- Each academic term receives its own grouped table heading.
+- Each CA column shows the assessment title/type and its maximum possible marks.
+- Each row shows the student's actual score for that assessment; a missing submission
+  is represented as zero, consistent with the term CA calculation.
+- A separate term CA total column follows each term's assessment columns.
+- The annual Excel workbook uses two header rows: a term/group row and a detailed
+  assessment row. Merged cells visually associate each assessment with its term.
+- The HTML preview uses the same term-grouped two-level heading structure.
+- NRC and Student Exam Number are displayed in both the preview and exported workbook.
+- Weighted year assessments remain separate from continuous assessment columns;
+  their term group is shown when linked to a term.
+
+TERM CA CALCULATION
+For each student and term, sum achieved marks across the term's CA assessments,
+then divide by the sum of their maximum marks and multiply by the configured CA
+maximum. A missing assessment response contributes zero achieved marks while its
+maximum marks remain in the denominator.
+
+ANNUAL CALCULATION
+The annual total remains the sum of each term's scaled CA score plus the weighted
+points earned in year assessments. For a year assessment, weighted points are
+(score / assessment maximum) multiplied by its configured year weight. The annual
+preview and workbook expose the underlying assessment scores as well as the totals
+so administrators can audit how the final figure was formed.
+
+DATA SAFETY
+The implementation reads existing users, assessments and assessmentResponses data.
+It does not rename existing Firebase nodes, overwrite student profile data, change
+assessment submissions, or alter the normal Test / Exams workflow.
+-->
+
+<!--
+ACADEMIC SCORE SHEET QA CHECKLIST — MANUAL FIREBASE / BROWSER VERIFICATION
+These are verification cases for deployment testing; they are not claims that a live Firebase session was run.
+001. Confirm the academic year selector loads the available academic years from the existing Firebase node.
+002. Confirm selecting a different academic year clears the previous term selection and refreshes the assignment cards.
+003. Confirm the term selector lists only terms belonging to the selected academic year.
+004. Confirm each term's configured CA maximum is shown in its score-sheet heading.
+005. Confirm a term with no linked CA assessments displays the empty state rather than a misleading total.
+006. Confirm a term with one linked CA assessment creates one assessment-score column and one term-total column.
+007. Confirm a term with multiple CA assessments creates one score column for each assessment.
+008. Confirm the displayed assessment title includes the assessment type label.
+009. Confirm each assessment column identifies its maximum possible marks.
+010. Confirm the term-group heading clearly names the term containing its assessments.
+011. Confirm each student's full name includes the available first, middle and last name values.
+012. Confirm a student with no middle name is displayed without doubled spaces.
+013. Confirm a student with no name fields receives the neutral Unknown student fallback.
+014. Confirm the phone column reads the user's stored phone value before response-level fallbacks.
+015. Confirm the NRC column reads users/{uid}/customFields/nrc as used by the student portal.
+016. Confirm an empty customFields.nrc value remains blank and is not replaced by an invented identifier.
+017. Confirm the exam-number column reads users/{uid}/customFields/studentId as used by the student portal.
+018. Confirm an empty customFields.studentId value remains blank and is not replaced by a generated number.
+019. Confirm legacy top-level examNumber and examNo values are used only when the profile studentId is absent.
+020. Confirm response studentInfo.nrc is used only as a fallback when the profile NRC is absent.
+021. Confirm response studentInfo.studentId and exam-number aliases are used only as fallback values.
+022. Confirm NRC is visible in the term score-sheet preview beside phone and exam number.
+023. Confirm exam number is visible in the term score-sheet preview beside NRC.
+024. Confirm NRC is included in the term Excel workbook as a dedicated column.
+025. Confirm exam number is included in the term Excel workbook as a dedicated column.
+026. Confirm the term Excel column labels distinguish phone, NRC and exam number.
+027. Confirm the annual preview begins with the same four student identity columns.
+028. Confirm the annual Excel workbook begins with the same four student identity columns.
+029. Confirm the annual preview creates a separate group heading for each configured term.
+030. Confirm the annual Excel workbook creates a merged group heading for each configured term.
+031. Confirm every CA assessment title is placed underneath its owning term heading.
+032. Confirm the annual assessment subheading displays the score maximum next to the title.
+033. Confirm the annual score cell contains the student's achieved marks, not a percentage.
+034. Confirm the annual sheet displays zero for a student who has no response for a linked CA assessment.
+035. Confirm the annual sheet does not shift a student's score into a neighboring assessment column.
+036. Confirm the order of annual CA columns follows the term's linked assessment order.
+037. Confirm the term CA subtotal follows that term's individual CA assessment columns.
+038. Confirm the term CA subtotal uses the configured CA maximum as its scale.
+039. Confirm the annual preview displays a separate term subtotal for each term.
+040. Confirm the annual Excel workbook displays a separate term subtotal for each term.
+041. Confirm a term with zero possible marks safely calculates a zero term score.
+042. Confirm a term with a configured CA maximum of zero displays a zero subtotal.
+043. Confirm a student's term subtotal is calculated from earned marks divided by possible marks.
+044. Confirm missing responses count as zero earned marks while assessment maximums remain in the denominator.
+045. Confirm a response score of zero is preserved as zero rather than treated as missing data.
+046. Confirm decimal response scores remain numeric in the term and annual score sheets.
+047. Confirm term subtotals are rounded for display without changing the underlying calculation.
+048. Confirm a student is included when they have at least one completed CA response in the selected term.
+049. Confirm students with no completed response are not silently fabricated into a term response list.
+050. Confirm completed and ended response statuses are included by the existing response filter.
+051. Confirm in-progress response statuses are excluded from completed score totals.
+052. Confirm responses are matched by the student's Firebase uid.
+053. Confirm a response from one student cannot be assigned to another student's row.
+054. Confirm a response from one assessment cannot be assigned to another assessment column.
+055. Confirm assessment records are resolved by their Firebase assessment id.
+056. Confirm a missing assessment record is skipped safely in detailed score columns.
+057. Confirm removing an assessment from a term does not delete the original assessment record.
+058. Confirm a regular Test / Exams assessment without academic metadata remains outside term CA totals.
+059. Confirm a CA assessment is included only in the term to which it is linked.
+060. Confirm a year assessment is not mistakenly counted as a term CA assessment.
+061. Confirm year-assessment scores remain in the separate weighted assessment section.
+062. Confirm year-assessment group headings identify the term where the assessment is linked.
+063. Confirm year-assessment detail labels show the assessment title and configured weight.
+064. Confirm year-assessment score values remain the raw achieved marks in the detail column.
+065. Confirm weighted year-assessment points are calculated from score divided by maximum multiplied by weight.
+066. Confirm an unsubmitted year assessment contributes zero weighted points.
+067. Confirm an assessment with zero maximum marks contributes zero weighted points safely.
+068. Confirm a year assessment without a term link is placed in the separate Other Year Assessments group.
+069. Confirm the annual total includes each term CA subtotal exactly once.
+070. Confirm the annual total includes each weighted year-assessment contribution exactly once.
+071. Confirm the annual total does not add raw year-assessment marks in place of weighted points.
+072. Confirm the annual total does not count year assessments again as CA assessments.
+073. Confirm annual totals are displayed to two decimal places in the HTML preview.
+074. Confirm annual totals are exported as numeric values in Excel.
+075. Confirm term score values are exported as numeric values in Excel.
+076. Confirm missing assessment scores export as numeric zero rather than an ambiguous blank.
+077. Confirm the annual workbook includes the academic year label above its detailed table.
+078. Confirm the annual workbook uses a two-row header for group names and assessment details.
+079. Confirm fixed student identity headers span both annual header rows.
+080. Confirm the final year-score header spans both annual header rows.
+081. Confirm each term group merge covers exactly its CA assessment columns and subtotal column.
+082. Confirm each year-assessment group merge covers exactly the assessments belonging to that term.
+083. Confirm the Other Year Assessments merge is omitted when no unassigned year assessments exist.
+084. Confirm the annual Excel freeze pane keeps student identity columns visible while scrolling.
+085. Confirm the annual Excel freeze pane keeps both header rows visible while scrolling.
+086. Confirm the Excel autofilter range starts at the detailed header row and includes all student rows.
+087. Confirm workbook sheet names are shortened to Excel's supported 31-character limit.
+088. Confirm exported workbook filenames include the selected academic year.
+089. Confirm the term workbook filename includes a filesystem-safe term name.
+090. Confirm the annual workbook filename identifies it as an annual CA assessment score sheet.
+091. Confirm an unavailable XLSX library produces a clear internet-connection error message.
+092. Confirm a successful term export reports completion only after the workbook is written.
+093. Confirm a successful annual export reports completion only after the workbook is written.
+094. Confirm the HTML score-sheet preview remains usable on a narrow mobile viewport.
+095. Confirm wide annual tables remain horizontally scrollable within the score-table wrapper.
+096. Confirm assessment names containing ampersands render safely in the HTML preview.
+097. Confirm assessment names containing angle brackets are escaped in the HTML preview.
+098. Confirm student names containing apostrophes render safely in the HTML preview.
+099. Confirm NRC values containing hyphens are preserved exactly as stored.
+100. Confirm student exam numbers containing letters or leading zeros are preserved as identifiers.
+101. Confirm student phone values are not coerced into numeric calculations.
+102. Confirm NRC values are not coerced into numeric calculations.
+103. Confirm exam-number values are not coerced into numeric calculations.
+104. Confirm assessment marks remain numeric and are not formatted as text in calculations.
+105. Confirm a missing users/{uid} profile results in safe blank identity fields.
+106. Confirm a user profile with customFields missing does not cause a rendering exception.
+107. Confirm a null customFields object does not cause an NRC or exam-number lookup exception.
+108. Confirm a null response studentInfo object does not cause a fallback lookup exception.
+109. Confirm the identity helpers preserve the student portal's customFields key names.
+110. Confirm student profile data is read only and is not written by score-sheet rendering.
+111. Confirm the annual score-sheet preview does not modify assessment response records.
+112. Confirm the annual Excel export does not modify Firebase data.
+113. Confirm term and annual score sheets can be opened repeatedly without duplicate DOM tables.
+114. Confirm changing the selected term refreshes the term-specific score sheet data.
+115. Confirm changing the selected year refreshes the annual score sheet data.
+116. Confirm the annual score sheet handles an academic year containing one term.
+117. Confirm the annual score sheet handles an academic year containing several terms.
+118. Confirm the annual score sheet handles a term with only year assessments.
+119. Confirm the annual score sheet handles a term with both CA and year assessments.
+120. Confirm the annual score sheet handles a term with no assessments.
+121. Confirm the annual score sheet handles a year with no configured terms.
+122. Confirm the annual score sheet handles an academic year with no completed responses.
+123. Confirm the annual score sheet handles students who submitted in only one of several terms.
+124. Confirm a student who appears in more than one term is represented by one annual row.
+125. Confirm annual rows are sorted by the displayed student name.
+126. Confirm a student who submitted only a year assessment still appears in the annual sheet.
+127. Confirm a student who submitted only a CA assessment still appears in the annual sheet.
+128. Confirm all linked CA assessments are shown even when no student has submitted them yet.
+129. Confirm each configured term subtotal is present even when that term has no completed scripts.
+130. Confirm year-assessment columns remain present even when the student has not submitted.
+131. Confirm the display sheet and Excel workbook use the same assessment ordering.
+132. Confirm the display sheet and Excel workbook use the same term grouping.
+133. Confirm the display sheet and Excel workbook use the same NRC source field.
+134. Confirm the display sheet and Excel workbook use the same student exam-number source field.
+135. Confirm the display sheet and Excel workbook use the same term CA subtotal values.
+136. Confirm the display sheet and Excel workbook use the same annual total values.
+137. Confirm a term name with punctuation remains readable in the preview group heading.
+138. Confirm a term name with punctuation remains readable in the Excel merged heading.
+139. Confirm an assessment title with punctuation remains readable in both preview and workbook.
+140. Confirm an assessment title with a long name remains contained in its column without corrupting adjacent columns.
+141. Confirm an assessment type that is absent uses the generic assessment label.
+142. Confirm an assessment name that is absent uses the neutral Untitled assessment label.
+143. Confirm an assessment maximum that is absent safely displays as zero.
+144. Confirm a term CA maximum that is absent safely displays as zero.
+145. Confirm a year assessment weight that is absent safely displays as zero.
+146. Confirm a response score that is absent safely contributes zero.
+147. Confirm a response score stored as a numeric string is converted before arithmetic.
+148. Confirm a response score stored as a number remains unchanged in the output.
+149. Confirm the annual calculation does not double-count a response referenced by both term and metadata.
+150. Confirm the year-assessment detail list is resolved from term links before falling back to metadata.
+151. Confirm each term's CA assessment columns are resolved from the term's own assessment map.
+152. Confirm an assessment linked to another year is not displayed in the selected year's annual sheet.
+153. Confirm an assessment with a mismatched academicYear is excluded from the selected year assessment list.
+154. Confirm the selected academic year is used consistently in the preview title and workbook filename.
+155. Confirm the workbook has one annual worksheet with the selected year as its sheet name.
+156. Confirm the workbook does not create duplicate sheet names for a single annual export.
+157. Confirm the term workbook has one worksheet named after the selected term.
+158. Confirm the annual preview's grouped headers align with all generated data cells.
+159. Confirm the annual workbook's grouped headers align with all generated data cells.
+160. Confirm the final year total column remains the rightmost column after all groups.
+161. Confirm term CA subtotal columns remain immediately after their own assessment columns.
+162. Confirm weighted year-assessment columns appear after the term CA groups.
+163. Confirm student identity columns remain at the far left of both annual outputs.
+164. Confirm the preview's empty-state colspan matches the number of rendered columns.
+165. Confirm the annual preview remains readable when there are no year assessments.
+166. Confirm the annual preview remains readable when there are no CA assessments.
+167. Confirm the annual workbook remains readable when there are no year assessments.
+168. Confirm the annual workbook remains readable when there are no CA assessments.
+169. Confirm the term score sheet remains readable when NRC and exam number are unavailable.
+170. Confirm the annual score sheet remains readable when NRC and exam number are unavailable.
+171. Confirm the original assessment creation form and its save behavior remain unchanged.
+172. Confirm the original assessment response submission paths remain unchanged.
+173. Confirm the original marking and manual score adjustment workflow remains unchanged.
+174. Confirm the original student assessment preview and script viewer remain accessible.
+175. Confirm the academic assessment assignment controls still link and unlink assessments.
+176. Confirm unlinking an assessment removes it from future term and annual totals.
+177. Confirm linking an assessment as CA places it in the term CA group.
+178. Confirm linking an assessment as year assessment places it in the weighted year group.
+179. Confirm updating an assessment weight refreshes its annual weighted contribution after data refresh.
+180. Confirm changing a term CA maximum refreshes its scaled term subtotal after data refresh.
+181. Confirm the browser console has no syntax errors in the updated academic score-sheet code.
+182. Confirm the admin page has no duplicate HTML element IDs after the score-sheet update.
+183. Confirm the generated HTML remains a complete document with its closing body and html tags.
+184. Confirm the file can be opened locally before deployment to the production admin hosting location.
+-->
+
+
+<!-- =====================================================================
+     UTOM ADMIN REPLACEMENT BUILD — CHANGE SCOPE / MAINTENANCE NOTES
+     ---------------------------------------------------------------------
+     The application above is the complete original administration page.
+     The targeted changes in this replacement are intentionally limited to:
+       1. Main app-content scrolling and the History / script-viewer sections.
+       2. Promotion audience versus learning-content scope selection.
+       3. Promotion preview, validation, persistence and report labelling for
+          the selected program, course or subfolder.
+
+     PROMOTION AUDIENCE AND CONTENT SCOPE ARE DIFFERENT CONCEPTS
+     ---------------------------------------------------------------------
+     Audience answers WHO receives a promotion:
+       - All students
+       - A register / registers
+       - Specific students
+       - A qualification, program, course or subfolder audience (where used
+         by the original wizard and existing stored promotion records)
+
+     Learning-content scope answers WHAT the promotion applies to:
+       - All learning content
+       - All courses
+       - All subfolders
+       - One specific program
+       - One specific course
+       - One specific subfolder
+
+     This separation is important for the Register and Selected Students
+     shortcuts. The administrator can choose the recipients first, then set
+     the learning-content scope in the visible “Learning content covered”
+     control before creating the promotion. The selected audience is retained
+     in targetType, targetUserIds and targetRegisterIds. The learning scope is
+     retained in applicableTo and its applicable*Id field. Existing fields
+     used by earlier promotions remain in place.
+
+     PROGRAM SCOPE DATA
+     ---------------------------------------------------------------------
+     A program-scoped promotion stores applicableTo = specific-program and
+     applicableProgramId = the selected program ID. Course and subfolder
+     scope continue to use applicableCourseId and applicableSubfolderId.
+     These values are saved alongside the existing promotion object; this
+     patch does not rename the Firebase promotions node or remove existing
+     properties. Existing promotions remain editable and keep their previous
+     applicableTo values.
+
+     PREVIEW AND ADMIN REPORTING
+     ---------------------------------------------------------------------
+     Before submission, the preview displays both the selected recipients
+     and the learning content covered. Promotion report cards also show the
+     name of the selected program, course or subfolder where that record is
+     still available. If a selected item has been deleted, the report uses a
+     neutral deleted-item label rather than inventing a replacement.
+
+     SCROLLING MODEL
+     ---------------------------------------------------------------------
+     The app root remains a fixed viewport-height flex column. Header and
+     other existing fixed app regions remain untouched. The app-content
+     region takes the remaining flex space and owns vertical scrolling. Its
+     height is not forced to 100%, which would add the full viewport height
+     beneath the fixed header and can cause clipping in a parent with hidden
+     overflow. History and script content remain naturally sized so the main
+     app-content region can scroll through all their content.
+
+     SAFE REPLACEMENT NOTES
+     ---------------------------------------------------------------------
+     Replace the previous admin HTML file with this complete file. Do not
+     paste this document into a script editor or into an individual section.
+     Keep the existing Firebase configuration, database paths, authentication
+     rules, and hosting configuration exactly as they were in the source file.
+     This patch does not alter those settings.
+
+     The notes below are intentionally non-executable. They document the
+     supported combinations and provide a checklist for future maintenance.
+
+     PROMOTION CHECKLIST — AUDIENCE
+       - All-student promotions retain the all audience value.
+       - Register promotions retain the selected register IDs.
+       - Selected-student promotions retain the selected user IDs.
+       - Existing qualification targeting remains available in the wizard.
+       - Existing program targeting remains available in the wizard.
+       - Existing course targeting remains available in the wizard.
+       - Existing subfolder targeting remains available in the wizard.
+       - Register recipients are not silently converted into student IDs.
+       - Student recipients are not silently converted into register IDs.
+
+     PROMOTION CHECKLIST — LEARNING CONTENT
+       - All learning content is the default learning scope.
+       - All courses remains a separate scope choice.
+       - All subfolders remains a separate scope choice.
+       - Specific program requires an explicit program selection.
+       - Specific course requires an explicit course selection.
+       - Specific subfolder requires an explicit subfolder selection.
+       - Changing the scope hides unrelated item pickers.
+       - The preview names the selected learning-content scope.
+       - The saved promotion retains the selected item identifier.
+       - Editing an existing promotion restores its saved item identifier.
+       - Promotion report cards identify a saved specific program.
+       - Promotion report cards continue identifying specific courses.
+       - Promotion report cards continue identifying specific subfolders.
+
+     SCROLLING CHECKLIST
+       - The app root continues to occupy the viewport.
+       - The app-content flex child is allowed to shrink.
+       - The app-content flex child owns vertical overflow.
+       - Horizontal overflow remains clipped at the app-content boundary.
+       - History content remains naturally sized.
+       - Individual script content remains naturally sized.
+       - Script pages are not assigned a fixed viewport height.
+       - The main header and app navigation are not modified by this patch.
+       - Other sections continue using the same app-content scroll region.
+
+     END OF CHANGE-SCOPE NOTES
+     ===================================================================== -->
