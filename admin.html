@@ -25438,7 +25438,11 @@ window.addEventListener('hashchange', () => {
         const academicYearsRef = ref(db, 'academicYears');
         const academicSafe = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
         const academicStudentName = (u) => `${u?.firstName || ''} ${u?.middleName || ''} ${u?.lastName || ''}`.replace(/\s+/g,' ').trim() || 'Unknown student';
-        const academicExamNo = (u, r) => u?.examNumber || u?.examNo || u?.studentExamNumber || u?.customFields?.examNumber || u?.customFields?.examNo || r?.studentInfo?.examNumber || r?.studentInfo?.examNo || r?.examNumber || '';
+        // Match the student portal's actual profile schema: loadUserData() reads
+        // users/{uid}; the profile screen reads customFields.nrc and
+        // customFields.studentId. studentId is the student's exam/student number.
+        const academicExamNo = (u, r) => u?.customFields?.studentId || u?.studentId || u?.examNumber || u?.examNo || u?.studentExamNumber || r?.studentInfo?.studentId || r?.studentInfo?.examNumber || r?.studentInfo?.examNo || r?.examNumber || '';
+        const academicNrc = (u, r) => u?.customFields?.nrc || u?.nrc || r?.studentInfo?.nrc || r?.nrc || '';
         const academicPhone = (u, r) => u?.phone || u?.phoneNumber || r?.studentInfo?.phone || r?.phone || '';
         const academicTermObject = () => academicYears.find(y => String(y.year) === String(academicActiveYear))?.terms?.find(t => t.id === academicActiveTerm);
         const academicAssessmentTitle = a => `${(a?.name || 'Untitled assessment')} (${String(a?.type || 'assessment').replace(/^./,c=>c.toUpperCase())})`;
@@ -25520,7 +25524,7 @@ window.addEventListener('hashchange', () => {
                 const user=users.find(u=>u.uid===row.userId)||{};let earned=0,available=0;
                 ca.forEach(link=>{const ass=assessments.find(a=>a.id===link.id);const response=row.assessments[link.id];if(ass){available+=Number(ass.totalMarks)||0;if(response)earned+=Number(response.score)||0;}});
                 const termScore=available>0?(earned/available)*(Number(term.caMaximum)||0):0;
-                return {...row,name:academicStudentName(user),phone:academicPhone(user),examNumber:academicExamNo(user,Object.values(row.assessments)[0]),earned,available,termScore};
+                return {...row,name:academicStudentName(user),phone:academicPhone(user,Object.values(row.assessments)[0]),nrc:academicNrc(user,Object.values(row.assessments)[0]),examNumber:academicExamNo(user,Object.values(row.assessments)[0]),earned,available,termScore};
             }).sort((a,b)=>a.name.localeCompare(b.name));
         }
         function academicRenderAssignments(){
@@ -25553,9 +25557,9 @@ window.addEventListener('hashchange', () => {
             const term=academicTermObject(),box=document.getElementById('academicScoreSheet');if(!term){showToast('Select a term first.','error');return;}
             const links=Object.entries(term.assessments||{}).map(([id,v])=>({id,...v}));const ca=links.filter(x=>x.role==='ca');const rows=academicBuildTermRows();academicScoreRows=rows;
             const headers=ca.map(x=>assessments.find(a=>a.id===x.id)).filter(Boolean);
-            let html=`<table><thead><tr><th>Student name</th><th>Student phone number</th><th>Student exam number</th>${headers.map(a=>`<th>${academicSafe(academicAssessmentTitle(a))}<br><small>Score / ${Number(a.totalMarks)||0}</small></th>`).join('')}<th>Total term score / ${Number(term.caMaximum)||0}</th></tr></thead><tbody>`;
-            if(!rows.length)html+=`<tr><td colspan="${4+headers.length}" class="academic-empty">No completed CA assessment scripts found for this term.</td></tr>`;
-            rows.forEach(row=>{html+=`<tr><td>${academicSafe(row.name)}</td><td>${academicSafe(row.phone)}</td><td>${academicSafe(row.examNumber)}</td>${headers.map(a=>{const r=row.assessments[a.id];return `<td>${r?Number(r.score)||0:0} / ${Number(a.totalMarks)||0}</td>`;}).join('')}<td>${row.termScore.toFixed(2)}</td></tr>`;});
+            let html=`<table><thead><tr><th>Student name</th><th>Student phone number</th><th>NRC number</th><th>Student exam number</th>${headers.map(a=>`<th>${academicSafe(academicAssessmentTitle(a))}<br><small>Score / ${Number(a.totalMarks)||0}</small></th>`).join('')}<th>Total term CA score / ${Number(term.caMaximum)||0}</th></tr></thead><tbody>`;
+            if(!rows.length)html+=`<tr><td colspan="${5+headers.length}" class="academic-empty">No completed CA assessment scripts found for this term.</td></tr>`;
+            rows.forEach(row=>{html+=`<tr><td>${academicSafe(row.name)}</td><td>${academicSafe(row.phone)}</td><td>${academicSafe(row.nrc)}</td><td>${academicSafe(row.examNumber)}</td>${headers.map(a=>{const r=row.assessments[a.id];return `<td>${r?Number(r.score)||0:0} / ${Number(a.totalMarks)||0}</td>`;}).join('')}<td>${row.termScore.toFixed(2)}</td></tr>`;});
             html+='</tbody></table>';box.innerHTML=html;box.style.display='block';
         }
         function academicYearRows(){
@@ -25610,7 +25614,7 @@ window.addEventListener('hashchange', () => {
                     extra[a.id]={name:academicAssessmentTitle(a),score:r?score:0,total:max,points,submitted:!!r,weight:Number(a.academicYearWeight)||0};
                     total+=points;
                 });
-                return {userId:uid,name:academicStudentName(user),phone:academicPhone(user),examNumber:academicExamNo(user),terms,extra,total};
+                return {userId:uid,name:academicStudentName(user),phone:academicPhone(user),nrc:academicNrc(user),examNumber:academicExamNo(user),terms,extra,total};
             }).sort((a,b)=>a.name.localeCompare(b.name));
         }
         function academicBuildRowsForTerm(term){
@@ -25623,27 +25627,44 @@ window.addEventListener('hashchange', () => {
             if(!year||!box){showToast('Select an academic year first.','error');return;}
             const terms=year.terms||[];
             const rows=academicYearRows();
-            const caColumns=[];
+            const yearlyAssessmentsByTerm=terms.map(term=>({term,items:Object.entries(term.assessments||{}).map(([id,link])=>({id,...link})).filter(link=>link.role==='year').map(link=>assessments.find(a=>a.id===link.id)).filter(Boolean)}));
+            const yearlyUnassigned=assessments.filter(a=>String(a.academicYear)===String(academicActiveYear)&&a.academicRole==='year'&&!terms.some(t=>Object.prototype.hasOwnProperty.call(t.assessments||{},a.id)));
+            const caColumnCount=terms.reduce((n,t)=>n+Object.values(t.assessments||{}).filter(x=>x.role==='ca'&&assessments.some(a=>a.id===Object.keys(t.assessments||{}).find(id=>t.assessments[id]===x))).length,0);
+            let groupHead=`<tr><th rowspan="2">Student name</th><th rowspan="2">Student phone number</th><th rowspan="2">NRC number</th><th rowspan="2">Student exam number</th>`;
+            let subHead='<tr>';
             terms.forEach(term=>{
-                Object.entries(term.assessments||{}).forEach(([id,link])=>{
-                    if(link.role!=='ca')return;
-                    const ass=assessments.find(a=>a.id===id);
-                    if(ass)caColumns.push({termId:term.id,id,title:`${term.name}: ${academicAssessmentTitle(ass)}`,max:Number(ass.totalMarks)||0});
-                });
+                const ca=Object.entries(term.assessments||{}).filter(([id,link])=>link.role==='ca'&&assessments.some(a=>a.id===id));
+                const span=ca.length+1;
+                groupHead+=`<th colspan="${span}">${academicSafe(term.name)} — Continuous Assessments</th>`;
+                ca.forEach(([id])=>{const a=assessments.find(x=>x.id===id);subHead+=`<th>${academicSafe(academicAssessmentTitle(a))}<br><small>Score / ${Number(a.totalMarks)||0}</small></th>`;});
+                groupHead+='';
+                subHead+=`<th>${academicSafe(term.name)} CA total<br><small>Maximum ${Number(term.caMaximum)||0}</small></th>`;
             });
-            const yearly=assessments.filter(a=>String(a.academicYear)===String(academicActiveYear)&&a.academicRole==='year');
-            const headers=['Student name','Student phone number','Student exam number',
-                ...caColumns.map(c=>`${c.title} / ${c.max}`),
-                ...terms.map(t=>`${t.name} CA / ${Number(t.caMaximum)||0}`),
-                ...yearly.map(a=>`${academicAssessmentTitle(a)} / ${Number(a.totalMarks)||0}`),
-                'Total year score'];
-            let html=`<div class="academic-year-sheet-heading"><strong>${academicSafe(academicActiveYear)} Annual CA Score Sheet</strong><span>Individual assessment scores are grouped by term, followed by the term CA totals.</span></div><div class="academic-score-table-wrap"><table><thead><tr>${headers.map(h=>`<th>${academicSafe(h)}</th>`).join('')}</tr></thead><tbody>`;
-            if(!rows.length)html+=`<tr><td colspan="${headers.length}" class="academic-empty">No completed scripts found for this academic year.</td></tr>`;
+            yearlyAssessmentsByTerm.forEach(group=>{
+                if(!group.items.length)return;
+                groupHead+=`<th colspan="${group.items.length}">${academicSafe(group.term.name)} — Year assessments</th>`;
+                group.items.forEach(a=>subHead+=`<th>${academicSafe(academicAssessmentTitle(a))}<br><small>Score / ${Number(a.totalMarks)||0}; weight ${Number(a.academicYearWeight)||0}</small></th>`);
+            });
+            if(yearlyUnassigned.length){groupHead+=`<th colspan="${yearlyUnassigned.length}">Other year assessments</th>`;yearlyUnassigned.forEach(a=>subHead+=`<th>${academicSafe(academicAssessmentTitle(a))}<br><small>Score / ${Number(a.totalMarks)||0}; weight ${Number(a.academicYearWeight)||0}</small></th>`);}
+            groupHead+=`<th rowspan="2">Total year score</th></tr>`;
+            subHead+='</tr>';
+            let html=`<div class="academic-year-sheet-heading"><strong>${academicSafe(academicActiveYear)} Annual Continuous Assessment Score Sheet</strong><span>Each term is shown as its own group. Every assessment column identifies the assessment title and maximum marks; term CA totals and weighted year assessments are shown separately.</span></div><div class="academic-score-table-wrap"><table><thead>${groupHead}${subHead}</thead><tbody>`;
+            if(!rows.length)html+=`<tr><td colspan="${4+terms.reduce((n,t)=>n+Object.values(t.assessments||{}).filter(x=>x.role==='ca').length+1,0)+yearlyAssessmentsByTerm.reduce((n,g)=>n+g.items.length,0)+yearlyUnassigned.length+1}" class="academic-empty">No completed scripts found for this academic year.</td></tr>`;
             rows.forEach(row=>{
-                const detail=caColumns.map(c=>row.terms[c.termId]?.assessmentScores?.[c.id]?.score??0);
-                const termTotals=terms.map(t=>Number((row.terms[t.id]?.termScore||0).toFixed(2)));
-                const yearScores=yearly.map(a=>row.extra[a.id]?.score||0);
-                html+=`<tr><td>${academicSafe(row.name)}</td><td>${academicSafe(row.phone)}</td><td>${academicSafe(row.examNumber)}</td>${detail.map(v=>`<td>${v}</td>`).join('')}${termTotals.map(v=>`<td>${v.toFixed(2)}</td>`).join('')}${yearScores.map(v=>`<td>${v}</td>`).join('')}<td><strong>${row.total.toFixed(2)}</strong></td></tr>`;
+                let cells=`<td>${academicSafe(row.name)}</td><td>${academicSafe(row.phone)}</td><td>${academicSafe(row.nrc)}</td><td>${academicSafe(row.examNumber)}</td>`;
+                terms.forEach(term=>{
+                    Object.entries(term.assessments||{}).forEach(([id,link])=>{
+                        if(link.role!=='ca')return;
+                        const a=assessments.find(x=>x.id===id);if(!a)return;
+                        const score=row.terms[term.id]?.assessmentScores?.[id]?.score??0;
+                        cells+=`<td>${academicSafe(score)}</td>`;
+                    });
+                    cells+=`<td><strong>${Number((row.terms[term.id]?.termScore||0).toFixed(2))}</strong></td>`;
+                });
+                yearlyAssessmentsByTerm.forEach(group=>group.items.forEach(a=>cells+=`<td>${academicSafe(row.extra[a.id]?.score||0)}</td>`));
+                yearlyUnassigned.forEach(a=>cells+=`<td>${academicSafe(row.extra[a.id]?.score||0)}</td>`);
+                cells+=`<td><strong>${row.total.toFixed(2)}</strong></td>`;
+                html+=`<tr>${cells}</tr>`;
             });
             html+='</tbody></table></div>';
             box.innerHTML=html;box.style.display='block';
@@ -25656,10 +25677,19 @@ window.addEventListener('hashchange', () => {
         }
         async function academicDownloadTerm(){
             const term=academicTermObject();if(!term){showToast('Select a term first.','error');return;}
-            try{const XLSX=await academicLoadXLSX();const rows=academicBuildTermRows();const links=Object.entries(term.assessments||{}).filter(([,v])=>v.role==='ca');const ca=links.map(([id])=>assessments.find(a=>a.id===id)).filter(Boolean);
-                const data=[['ACADEMIC YEAR',academicActiveYear],['TERM',term.name],['CONTINUOUS ASSESSMENT MAXIMUM',Number(term.caMaximum)||0],[],['Student Name','Student Phone Number','Student Exam Number',...ca.map(academicAssessmentTitle),'Total Term Score']];
-                rows.forEach(r=>data.push([r.name,r.phone,r.examNumber,...ca.map(a=>r.assessments[a.id]?Number(r.assessments[a.id].score)||0:''),Number(r.termScore.toFixed(2))]));
-                const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(data),String(term.name||'Term 1').slice(0,31));XLSX.writeFile(wb,`UTOM_${academicActiveYear}_${String(term.name).replace(/[^a-z0-9_-]/gi,'_')}_CA_Scores.xlsx`);showToast('Term Excel score sheet downloaded.','success');
+            try{
+                const XLSX=await academicLoadXLSX();const rows=academicBuildTermRows();
+                const links=Object.entries(term.assessments||{}).filter(([,v])=>v.role==='ca');
+                const ca=links.map(([id])=>assessments.find(a=>a.id===id)).filter(Boolean);
+                const headers=['Student Name','Student Phone Number','NRC Number','Student Exam Number',...ca.map(a=>`${academicAssessmentTitle(a)} — Score / ${Number(a.totalMarks)||0}`),'Total Term CA Score'];
+                const data=[['ACADEMIC YEAR',academicActiveYear],['TERM',term.name],['CONTINUOUS ASSESSMENT MAXIMUM',Number(term.caMaximum)||0],[],headers];
+                rows.forEach(r=>data.push([r.name,r.phone,r.nrc,r.examNumber,...ca.map(a=>r.assessments[a.id]?Number(r.assessments[a.id].score)||0:0),Number(r.termScore.toFixed(2))]));
+                const wb=XLSX.utils.book_new();const ws=XLSX.utils.aoa_to_sheet(data);
+                ws['!cols']=[{wch:26},{wch:20},{wch:20},{wch:22},...ca.map(()=>({wch:34})),{wch:22}];
+                ws['!autofilter']={ref:`A5:${XLSX.utils.encode_col(headers.length-1)}${Math.max(5,data.length)}`};
+                XLSX.utils.book_append_sheet(wb,ws,String(term.name||'Term 1').slice(0,31));
+                XLSX.writeFile(wb,`UTOM_${academicActiveYear}_${String(term.name).replace(/[^a-z0-9_-]/gi,'_')}_CA_Scores.xlsx`);
+                showToast('Term Excel downloaded with NRC, student exam number and assessment scores.','success');
             }catch(e){showToast(e.message,'error');}
         }
         async function academicDownloadYear(){
@@ -25668,47 +25698,62 @@ window.addEventListener('hashchange', () => {
                 const XLSX=await academicLoadXLSX();
                 const rows=academicYearRows();
                 const terms=year.terms||[];
-                const yearlyAssessments=assessments.filter(a=>String(a.academicYear)===String(academicActiveYear)&&a.academicRole==='year');
-                const termAssessmentColumns=[];
+                const yearlyByTerm=terms.map(term=>({term,items:Object.entries(term.assessments||{}).filter(([,link])=>link.role==='year').map(([id])=>assessments.find(a=>a.id===id)).filter(Boolean)}));
+                const yearlyUnassigned=assessments.filter(a=>String(a.academicYear)===String(academicActiveYear)&&a.academicRole==='year'&&!terms.some(t=>Object.prototype.hasOwnProperty.call(t.assessments||{},a.id)));
+                const fixed=['Student Name','Student Phone Number','NRC Number','Student Exam Number'];
+                const top=[...fixed],second=[...fixed];
+                const merges=[];
+                fixed.forEach((_,i)=>merges.push({s:{r:3,c:i},e:{r:4,c:i}}));
+                let col=fixed.length;
                 terms.forEach(term=>{
-                    const links=Object.entries(term.assessments||{}).map(([id,v])=>({id,...v})).filter(link=>link.role==='ca');
-                    links.forEach(link=>{
-                        const ass=assessments.find(a=>a.id===link.id);
-                        if(ass)termAssessmentColumns.push({termId:term.id,assessmentId:link.id,title:`${term.name} - ${academicAssessmentTitle(ass)}`,maximum:Number(ass.totalMarks)||0,role:link.role||'ca'});
+                    const ca=Object.entries(term.assessments||{}).filter(([id,link])=>link.role==='ca'&&assessments.some(a=>a.id===id));
+                    const startCol=col;
+                    ca.forEach(([id])=>{
+                        const a=assessments.find(x=>x.id===id);
+                        top.push(`${term.name} — Continuous Assessment`);
+                        second.push(`${academicAssessmentTitle(a)} — Score / ${Number(a.totalMarks)||0}`);
+                        col++;
                     });
+                    top.push(`${term.name} — Term CA Total`);
+                    second.push(`Term CA score / ${Number(term.caMaximum)||0}`);
+                    col++;
+                    if(col-startCol>0)merges.push({s:{r:3,c:startCol},e:{r:3,c:col-1}});
                 });
-                const headers=[
-                    'Student Name','Student Phone Number','Student Exam Number',
-                    ...termAssessmentColumns.map(c=>`${c.title} / ${c.maximum}`),
-                    ...terms.map(t=>`${t.name} CA Total / ${Number(t.caMaximum)||0}`),
-                    ...yearlyAssessments.map(a=>`${academicAssessmentTitle(a)} / ${Number(a.totalMarks)||0} (Weight ${Number(a.academicYearWeight)||0})`),
-                    'Total Year Score'
-                ];
-                const data=[
-                    ['ACADEMIC YEAR',academicActiveYear],
-                    ['ANNUAL CONTINUOUS ASSESSMENT SCORE SHEET','Individual assessment scores are shown under each term, followed by each term CA total.'],
-                    [],
-                    headers
-                ];
+                yearlyByTerm.forEach(group=>{
+                    if(!group.items.length)return;
+                    const startCol=col;
+                    group.items.forEach(a=>{top.push(`${group.term.name} — Year Assessment`);second.push(`${academicAssessmentTitle(a)} — Score / ${Number(a.totalMarks)||0}; Weight ${Number(a.academicYearWeight)||0}`);col++;});
+                    merges.push({s:{r:3,c:startCol},e:{r:3,c:col-1}});
+                });
+                if(yearlyUnassigned.length){const startCol=col;yearlyUnassigned.forEach(a=>{top.push('Other Year Assessment');second.push(`${academicAssessmentTitle(a)} — Score / ${Number(a.totalMarks)||0}; Weight ${Number(a.academicYearWeight)||0}`);col++;});merges.push({s:{r:3,c:startCol},e:{r:3,c:col-1}});}
+                top.push('Total Year Score');second.push('Final accumulated score');merges.push({s:{r:3,c:col},e:{r:4,c:col}});
+                const data=[['ACADEMIC YEAR',academicActiveYear],['ANNUAL CONTINUOUS ASSESSMENT SCORE SHEET','Assessment title, term, achieved score, maximum marks and student identity are shown in the grouped columns below.'],[],top,second];
                 rows.forEach(row=>{
-                    const individualScores=termAssessmentColumns.map(c=>{
-                        const term=row.terms[c.termId];
-                        const item=term?.assessmentScores?.[c.assessmentId];
-                        return item?item.score:0;
+                    const values=[row.name,row.phone,row.nrc,row.examNumber];
+                    terms.forEach(term=>{
+                        Object.entries(term.assessments||{}).forEach(([id,link])=>{
+                            if(link.role!=='ca')return;
+                            const a=assessments.find(x=>x.id===id);if(!a)return;
+                            values.push(row.terms[term.id]?.assessmentScores?.[id]?.score??0);
+                        });
+                        values.push(Number((row.terms[term.id]?.termScore||0).toFixed(2)));
                     });
-                    const termTotals=terms.map(t=>Number((row.terms[t.id]?.termScore||0).toFixed(2)));
-                    const yearScores=yearlyAssessments.map(a=>row.extra[a.id]?.score||0);
-                    data.push([row.name,row.phone,row.examNumber,...individualScores,...termTotals,...yearScores,Number(row.total.toFixed(2))]);
+                    yearlyByTerm.forEach(group=>group.items.forEach(a=>values.push(row.extra[a.id]?.score||0)));
+                    yearlyUnassigned.forEach(a=>values.push(row.extra[a.id]?.score||0));
+                    values.push(Number(row.total.toFixed(2)));
+                    data.push(values);
                 });
-                const wb=XLSX.utils.book_new();
-                const ws=XLSX.utils.aoa_to_sheet(data);
-                ws['!cols']=[{wch:26},{wch:19},{wch:20},...headers.slice(3).map(()=>({wch:24}))];
+                const wb=XLSX.utils.book_new();const ws=XLSX.utils.aoa_to_sheet(data);
+                ws['!merges']=merges;
+                ws['!cols']=[{wch:26},{wch:20},{wch:20},{wch:22},...Array(Math.max(0,col-4)).fill({wch:36})];
+                ws['!freeze']={xSplit:4,ySplit:5,topLeftCell:'E6',activePane:'bottomRight',state:'frozen'};
+                ws['!autofilter']={ref:`A5:${XLSX.utils.encode_col(col-1)}${Math.max(5,data.length)}`};
                 XLSX.utils.book_append_sheet(wb,ws,String(academicActiveYear).slice(0,31));
                 XLSX.writeFile(wb,`UTOM_${academicActiveYear}_Annual_CA_Assessment_Scores.xlsx`);
-                showToast('Annual Excel downloaded with every term assessment name, score, term CA total and final year score.','success');
+                showToast('Annual Excel downloaded with term-grouped assessment titles, scores, NRC and student exam numbers.','success');
             }catch(e){showToast(e.message,'error');}
         }
-        document.getElementById('createAcademicTermBtn')?.addEventListener('click',academicCreateTerm);
+
         document.getElementById('academicYearSelect')?.addEventListener('change',e=>{academicActiveYear=e.target.value;academicActiveTerm='';academicRenderSelectors();academicRenderAssignments();document.getElementById('academicScoreSheet').style.display='none';});
         document.getElementById('academicTermSelect')?.addEventListener('change',e=>{academicActiveTerm=e.target.value;academicRenderSelectors();academicRenderAssignments();document.getElementById('academicScoreSheet').style.display='none';});
         document.getElementById('addAssessmentToTermBtn')?.addEventListener('click',academicAddAssessment);
