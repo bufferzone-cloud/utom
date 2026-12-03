@@ -6732,6 +6732,42 @@ body.dark-mode .stat-card,
 body.dark-mode .popup-choice-btn {
     background: rgba(31, 31, 31, 0.94) !important;
 }
+    
+
+        /* ===== ADMIN ASSESSMENT CARDS: MATCH STUDENT PORTAL ===== */
+        .admin-assessment-student-style {
+            width:100%;
+            background:var(--bg) !important;
+            border:1.5px solid var(--border-color) !important;
+            border-radius:14px !important;
+            padding:13px 16px !important;
+            margin-bottom:10px !important;
+            box-shadow:none !important;
+            transition:var(--transition);
+        }
+        .admin-assessment-student-style:hover {
+            border-color:var(--gold) !important;
+            background:var(--gold-light) !important;
+            transform:translateY(-1px);
+            box-shadow:var(--shadow-sm) !important;
+        }
+        .admin-assessment-student-style .item-name {font-weight:700;line-height:1.35;}
+        .admin-assessment-student-style .item-duration {font-size:11px;line-height:1.5;margin-top:3px;}
+        .admin-assessment-actions button {min-height:30px;}
+        #caPageSection .academic-score-sheet {overflow-x:auto;}
+        #caPageSection .academic-score-sheet table {min-width:680px;width:100%;border-collapse:collapse;}
+        #caPageSection .academic-score-sheet th,
+        #caPageSection .academic-score-sheet td {padding:9px 10px;border:1px solid var(--border-color);text-align:left;font-size:11px;}
+        #caPageSection .academic-score-sheet th {background:var(--gold-light);font-weight:800;white-space:normal;}
+        #caPageSection .academic-score-sheet td {background:var(--card-bg);}
+        #scratchViewContainer .scratch-pad-view img {cursor:zoom-in;}
+        #scratchViewContainer .scratch-pad-view {margin-top:4px;}
+        @media(max-width:600px) {
+            .admin-assessment-student-style {padding:11px !important;}
+            .admin-assessment-actions {gap:5px !important;}
+            .admin-assessment-actions button {font-size:9px !important;padding:4px 8px !important;}
+        }
+
     </style>
 </head>
 <body>
@@ -7994,7 +8030,23 @@ body.dark-mode .popup-choice-btn {
                     </div>
                 </div>
 
-            <!-- ===== ACADEMIC YEAR / TERM ASSESSMENT MANAGER ===== -->
+            </div>
+
+            <!-- ===== DEDICATED CONTINUOUS ASSESSMENT PAGE ===== -->
+            <div id="caPageSection" class="section">
+                <div style="padding:0 0 4px 0;">
+                    <button type="button" class="btn-outline" onclick="showSection('testExams')" style="padding:8px 18px;font-size:11px;margin-bottom:10px;">
+                        <i class="fas fa-arrow-left"></i> Back to Test / Exams
+                    </button>
+                    <div class="form-card" style="margin-bottom:14px;">
+                        <h2 style="font-size:19px;font-weight:850;display:flex;align-items:center;gap:9px;">
+                            <i class="fas fa-chart-line" style="color:#d4952a;"></i> Continuous Assessment (CA)
+                        </h2>
+                        <p style="font-size:12px;color:#8b8fa3;margin-top:5px;">
+                            Manage academic years and terms, attach existing assessments, review term scores and export Excel score sheets.
+                        </p>
+                    </div>
+            <!-- ===== ACADEMIC YEAR / TERM MANAGER ===== -->
             <section id="academicAssessmentManager" class="form-card" style="margin-top:14px;">
                 <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;">
                     <div><h3 style="font-size:16px;font-weight:800;"><i class="fas fa-calendar-check" style="color:#d4952a"></i> Academic Year &amp; Term Assessments</h3>
@@ -8025,6 +8077,9 @@ body.dark-mode .popup-choice-btn {
                 <div id="academicAssessmentAssignments" class="academic-assignment-list"></div>
                 <div id="academicScoreSheet" class="academic-score-sheet" style="display:none;"></div>
             </section>
+            </div>
+
+                </div>
             </div>
 
             <!-- ===== CREATE REGISTER ===== -->
@@ -8977,6 +9032,7 @@ body.dark-mode .popup-choice-btn {
     <span class="nav-label">Registration Setup</span>
 </button>
             <button class="nav-link" data-section="testExams"><i class="fas fa-graduation-cap"></i> <span class="nav-label">Test/Exams</span></button>
+            <button class="nav-link" data-section="caPage"><i class="fas fa-chart-line"></i> <span class="nav-label">Continuous Assessment</span></button>
             <button class="nav-link" data-section="assessments"><i class="fas fa-folder-open"></i> <span class="nav-label">Assessments</span></button>
             <button class="nav-link" onclick="window.location.href='reports.html'"><i class="fas fa-chart-bar" style="color:var(--gold);"></i> <span class="nav-label">Reports</span></button>
             <button class="nav-link" data-section="promo"><i class="fas fa-images"></i> <span class="nav-label">Promo</span></button>
@@ -23138,14 +23194,20 @@ function renderOngoingList() {
             container.innerHTML = allQuestions.map((q, idx) => {
                 const qKey = `q${idx}`;
                 const answer = answers[qKey] || 'Not answered';
-                const scratch = scratchData[qKey] || null;
+                const scratchEntry = scratchData[qKey] || null;
+                const scratchUrl = typeof scratchEntry === 'string'
+                    ? scratchEntry
+                    : (scratchEntry && (scratchEntry.dataUrl || scratchEntry.image || scratchEntry.url)) || '';
+                const scratchHeight = scratchEntry && typeof scratchEntry === 'object' && scratchEntry.cssHeight
+                    ? Math.max(160, Math.min(1200, Number(scratchEntry.cssHeight) || 180))
+                    : 220;
                 return `
-                    <div style="border-bottom:1px solid #f0f0f5;padding:12px 0;">
-                        <div style="font-weight:600;font-size:13px;">Q${idx+1}: ${escapeHtml(q.text)} (${q.marks} marks)</div>
-                        <div style="font-size:12px;color:var(--text-secondary);margin:4px 0;">Answer: ${escapeHtml(answer)}</div>
-                        <div style="margin-top:6px;">
-                            <span style="font-size:11px;font-weight:600;color:#8b8fa3;">Scratch Pad:</span>
-                            ${scratch ? `<div class="scratch-pad-view"><img src="${scratch}" alt="Scratch pad" style="max-width:100%;max-height:200px;object-fit:contain;display:block;"/></div>` : '<span style="font-size:11px;color:#8b8fa3;font-style:italic;">Not used</span>'}
+                    <div style="border-bottom:1px solid #e5e8ed;padding:16px 0;">
+                        <div style="font-weight:700;font-size:13px;">Q${idx+1}: ${escapeHtml(q.text || 'Question')} (${Number(q.marks)||0} marks)</div>
+                        <div style="font-size:12px;color:var(--text-secondary);margin:6px 0 10px;">Answer: ${escapeHtml(typeof answer === 'string' ? answer : JSON.stringify(answer))}</div>
+                        <div style="margin-top:8px;">
+                            <span style="font-size:11px;font-weight:700;color:#8b8fa3;display:block;margin-bottom:6px;">STUDENT SCRATCH PAD</span>
+                            ${scratchUrl ? `<div class="scratch-pad-view" style="width:100%;padding:8px;background:#fff;border:1px solid #dfe3e8;border-radius:12px;overflow:auto;"><img src="${escapeHtml(scratchUrl)}" alt="Student scratch pad for question ${idx+1}" style="width:100%;height:auto;min-height:120px;max-height:${scratchHeight}px;object-fit:contain;display:block;background:#fff;" /><div style="font-size:10px;color:#8b8fa3;margin-top:5px;">Saved student working · ${scratchHeight}px canvas height</div></div>` : '<span style="font-size:11px;color:#8b8fa3;font-style:italic;">No scratch-pad work saved for this question.</span>'}
                         </div>
                     </div>
                 `;
@@ -24397,29 +24459,30 @@ document.getElementById('historyAddFolderBtn')?.addEventListener('click', () => 
             ? `<span style="background:rgba(245,176,66,0.12);color:#d4952a;padding:2px 8px;border-radius:30px;font-size:9px;margin-left:6px;">📅 ${new Date(ass.scheduledPublishTime).toLocaleString()}</span>`
             : '';
         return `
-            <div style="background:rgba(255,255,255,0.85);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-radius:var(--radius-sm);padding:14px 18px;box-shadow:var(--shadow-sm);border:1px solid rgba(255,255,255,0.5);margin-bottom:8px;">
-                <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px;">
-                    <div>
-                        <strong style="font-size:14px;">${escapeHtml(ass.name)}</strong>
-                        ${ass.isEdited ? '<span class="edited-badge edited">✏️ EDITED</span>' : ''}
-                        ${ass.editedVersion ? '<span class="edited-badge edited">🔄 VERSION</span>' : ''}
-                        <span style="font-size:12px;color:#8b8fa3;margin-left:8px;">${ass.type}</span>
-                        <span style="font-size:11px;color:#8b8fa3;margin-left:8px;">Registers: ${escapeHtml(registerNames)}</span>
+            <div class="assessment-select-item admin-assessment-student-style" data-assessment-id="${ass.id}" style="display:block;cursor:default;">
+                <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
+                    <div class="item-info" style="min-width:180px;flex:1;">
+                        <div class="item-name">${escapeHtml(ass.name)}
+                            ${ass.isEdited ? '<span class="edited-badge edited">✏️ EDITED</span>' : ''}
+                            ${ass.editedVersion ? '<span class="edited-badge edited">🔄 VERSION</span>' : ''}
+                        </div>
+                        <div class="item-duration">${escapeHtml((ass.type || 'assessment').toUpperCase())} · ${ass.duration || 'No time limit'} · ${Number(ass.totalMarks)||0} marks</div>
+                        <div class="item-duration">Registers: ${escapeHtml(registerNames || 'N/A')}</div>
+                        ${ass.cover?.instructions ? `<div class="item-duration" style="margin-top:5px;white-space:normal;">${escapeHtml(ass.cover.instructions)}</div>` : ''}
                         ${scheduledBadge}
                     </div>
-                    <div style="font-size:12px;">
+                    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                        <span class="item-badge ${ass.paid ? 'paid' : 'free'}">${ass.paid ? 'Paid' : 'Free'}</span>
                         <span class="user-status-badge ${statusClass}">${statusLabel}</span>
-                        <span style="margin-left:12px;">Duration: ${ass.duration || 'N/A'} · Total Marks: ${ass.totalMarks || 0}</span>
                     </div>
                 </div>
-                ${ass.cover?.instructions ? `<div style="font-size:12px;color:var(--text-secondary);margin:4px 0;">${escapeHtml(ass.cover.instructions)}</div>` : ''}
-                <div style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap;">
-                    <button class="btn-outline" style="padding:3px 12px;font-size:9px;" onclick="previewAssessment('${ass.id}')"><i class="fas fa-eye"></i> Preview</button>
-                    <button class="btn-primary" style="padding:3px 12px;font-size:9px;background:linear-gradient(135deg,#4a90d9,#2979c1);border:none;border-radius:30px;color:#fff;" onclick="duplicateAssessment('${ass.id}')"><i class="fas fa-copy"></i> Duplicate &amp; Edit</button>
-                    <button class="btn-outline move-assessment-btn" style="padding:3px 12px;font-size:9px;background:rgba(245,176,66,0.12);color:#d4952a;" data-assid="${ass.id}"><i class="fas fa-folder-tree"></i> Move to Folder</button>
-                    <button class="btn-danger" style="padding:3px 12px;font-size:9px;background:#fde8e8;color:#c62828;border:none;border-radius:30px;cursor:pointer;" data-assid="${ass.id}">Delete</button>
-                    ${ass.status === 'draft' ? `<button class="btn-primary" style="padding:3px 12px;font-size:9px;" onclick="publishAssessment('${ass.id}')"><i class="fas fa-check"></i> Publish</button>` : ''}
-                    ${ass.status === 'scheduled' ? `<button class="btn-primary" style="padding:3px 12px;font-size:9px;background:linear-gradient(135deg,#f39c12,#e67e22);border:none;border-radius:30px;color:#fff;" onclick="publishAssessmentNow('${ass.id}')"><i class="fas fa-clock"></i> Publish Now</button>` : ''}
+                <div class="admin-assessment-actions" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;padding-top:9px;border-top:1px solid var(--border-color);">
+                    <button class="btn-outline" style="padding:4px 12px;font-size:10px;" onclick="previewAssessment('${ass.id}')"><i class="fas fa-eye"></i> Preview</button>
+                    <button class="btn-primary" style="padding:4px 12px;font-size:10px;background:linear-gradient(135deg,#4a90d9,#2979c1);border:none;border-radius:30px;color:#fff;" onclick="duplicateAssessment('${ass.id}')"><i class="fas fa-copy"></i> Duplicate &amp; Edit</button>
+                    <button class="btn-outline move-assessment-btn" style="padding:4px 12px;font-size:10px;" data-assid="${ass.id}"><i class="fas fa-folder-tree"></i> Move to Folder</button>
+                    <button class="btn-danger" style="padding:4px 12px;font-size:10px;background:#fde8e8;color:#c62828;border:none;border-radius:30px;cursor:pointer;" data-assid="${ass.id}"><i class="fas fa-trash"></i> Delete</button>
+                    ${ass.status === 'draft' ? `<button class="btn-primary" style="padding:4px 12px;font-size:10px;" onclick="publishAssessment('${ass.id}')"><i class="fas fa-check"></i> Publish</button>` : ''}
+                    ${ass.status === 'scheduled' ? `<button class="btn-primary" style="padding:4px 12px;font-size:10px;background:linear-gradient(135deg,#f39c12,#e67e22);border:none;border-radius:30px;color:#fff;" onclick="publishAssessmentNow('${ass.id}')"><i class="fas fa-clock"></i> Publish Now</button>` : ''}
                 </div>
             </div>
         `;
