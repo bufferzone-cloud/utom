@@ -8072,7 +8072,7 @@ body.dark-mode .popup-choice-btn {
                 </div>
                 <div class="academic-toolbar">
                     <div><strong id="academicCurrentLabel">Select an academic year and term</strong><small id="academicCurrentHint">Term score = total marks earned ÷ total marks available × the CA maximum score set above.</small></div>
-                    <div class="academic-toolbar-buttons"><button id="viewTermScoreBtn" class="btn-outline" type="button"><i class="fas fa-table"></i> View term score sheet</button><button id="downloadTermScoreBtn" class="btn-primary" type="button"><i class="fas fa-file-excel"></i> Download term Excel</button><button id="downloadYearScoreBtn" class="btn-primary" type="button"><i class="fas fa-file-excel"></i> Download year Excel</button></div>
+                    <div class="academic-toolbar-buttons"><button id="viewTermScoreBtn" class="btn-outline" type="button"><i class="fas fa-table"></i> View term score sheet</button><button id="viewYearScoreBtn" class="btn-outline" type="button"><i class="fas fa-table"></i> View annual score sheet</button><button id="downloadTermScoreBtn" class="btn-primary" type="button"><i class="fas fa-file-excel"></i> Download term Excel</button><button id="downloadYearScoreBtn" class="btn-primary" type="button"><i class="fas fa-file-excel"></i> Download year Excel</button></div>
                 </div>
                 <div id="academicAssessmentAssignments" class="academic-assignment-list"></div>
                 <div id="academicScoreSheet" class="academic-score-sheet" style="display:none;"></div>
@@ -23806,6 +23806,54 @@ function renderOngoingList() {
 
     document.getElementById('studentScriptContainer').innerHTML = html;
 
+    // Rebuild the admin response using the same A4 booklet rhythm as the student script.
+    // Existing question nodes are moved (not recreated), so marking and scratch-pad controls remain functional.
+    (function applyAdminStudentScriptLayout() {
+        const container = document.getElementById('studentScriptContainer');
+        const booklet = container?.querySelector('.script-booklet');
+        if (!booklet || booklet.dataset.studentLayoutApplied === '1') return;
+        booklet.dataset.studentLayoutApplied = '1';
+        const cover = booklet.querySelector(':scope > .cover-header');
+        const content = booklet.querySelector(':scope > div');
+        if (!cover || !content) return;
+
+        const questions = Array.from(content.querySelectorAll(':scope > .script-question'));
+        const actionCandidate = content.lastElementChild;
+        const actionBar = actionCandidate && !actionCandidate.classList.contains('script-question')
+            ? actionCandidate : null;
+
+        const root = document.createElement('div');
+        root.className = 'utom-admin-script-root';
+        const coverPage = document.createElement('section');
+        coverPage.className = 'a4-page script-cover-page';
+        coverPage.appendChild(cover);
+        root.appendChild(coverPage);
+
+        const pageSize = 5;
+        for (let i = 0; i < questions.length; i += pageSize) {
+            const pageQuestions = questions.slice(i, i + pageSize);
+            const page = document.createElement('section');
+            page.className = 'a4-page script-questions-page';
+            const heading = document.createElement('div');
+            heading.className = 'script-questions-header';
+            heading.innerHTML = `<span>Assessment Script · Questions ${i + 1}–${Math.min(i + pageSize, questions.length)}</span><span>${Math.floor(i / pageSize) + 1}</span>`;
+            page.appendChild(heading);
+            pageQuestions.forEach(q => page.appendChild(q));
+            root.appendChild(page);
+        }
+        if (actionBar) {
+            actionBar.classList.add('script-actions-bar');
+            root.appendChild(actionBar);
+        }
+        booklet.replaceWith(root);
+    })();
+
+    // Keep the main application scroller as the single vertical scroll surface.
+    requestAnimationFrame(() => {
+        const scroller = document.querySelector('.app-content');
+        if (scroller) scroller.scrollTop = 0;
+    });
+
     document.querySelectorAll('.scratch-toggle-btn').forEach(btn => {
         btn.addEventListener('click', function() {
             const targetId = this.dataset.target;
@@ -23992,7 +24040,118 @@ function renderOngoingList() {
                     .page-break { page-break-after: always; break-after: page; }
                     .edited-badge { display: inline-block; background: #f39c12; color: #fff; font-size: 10px; font-weight: 700; padding: 2px 14px; border-radius: 30px; margin-left: 6px; }
                     .range-correct { font-size: 0.85rem; color: #2ecc71; font-weight: 600; margin-top: 4px; padding: 4px 12px; background: #e8f5e9; border-radius: 30px; display: inline-block; }
-                </style>
+                
+        /* ===== CA ASSESSMENT CARDS / PREVIEW ===== */
+        .academic-ca-assessment-card {
+            align-items: center;
+            gap: 14px;
+            padding: 14px 16px;
+            background: #fff;
+            border: 1px solid #e5e8ed;
+            border-radius: 15px;
+            box-shadow: 0 3px 12px rgba(0,0,0,.035);
+            margin-bottom: 9px;
+        }
+        .academic-ca-assessment-info { min-width: 0; flex: 1; display:flex; flex-direction:column; gap:4px; }
+        .academic-ca-assessment-info strong { font-size:13px; color:#1a1d28; line-height:1.45; }
+        .academic-ca-assessment-info small { font-size:11px; color:#777f90; }
+        .academic-ca-assessment-info .academic-ca-meta { color:#a06a1b; }
+        .academic-ca-card-actions { display:flex; flex-wrap:wrap; gap:7px; justify-content:flex-end; }
+        .academic-ca-card-actions button {
+            border:1px solid #e5e8ed; background:#fff; color:#4d5667; border-radius:30px;
+            padding:7px 12px; font-size:10px; font-weight:800; cursor:pointer;
+        }
+        .academic-ca-card-actions button:hover { border-color:#f5b042; color:#a36b17; background:#fffaf1; }
+        .academic-ca-card-actions .academic-preview-btn { background:#fff8ed; border-color:#f4d49e; color:#9a6418; }
+        /* ===== ADMIN SCRIPT VIEW: MATCH STUDENT A4 BOOKLET AND ENABLE SCROLL ===== */
+        .app-content {
+            overflow-y:auto !important;
+            overflow-x:hidden !important;
+            min-height:0 !important;
+            height:100%;
+            overscroll-behavior-y:contain;
+            -webkit-overflow-scrolling:touch;
+            touch-action:pan-y;
+            scroll-behavior:smooth;
+        }
+        .app-content > .section,
+        .app-content > .section.active {
+            min-height:100%;
+            height:auto;
+            overflow:visible;
+            touch-action:pan-y;
+        }
+        #testExamsSection, #studentScriptSection, #caPageSection {
+            min-height:100%;
+            height:auto;
+            overflow:visible;
+            padding-bottom:30px;
+        }
+        #studentScriptContainer { width:100%; min-height:100%; overflow:visible; touch-action:pan-y; }
+        .utom-admin-script-root {
+            font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+            color:#1a1d28; width:100%; max-width:900px; margin:0 auto 24px;
+            display:flex; flex-direction:column; gap:16px;
+        }
+        .utom-admin-script-root * { box-sizing:border-box; }
+        .utom-admin-script-root .a4-page {
+            background:#fff; width:100%; max-width:820px; margin:0 auto;
+            padding:24px 22px; border-radius:14px;
+            box-shadow:0 4px 18px rgba(0,0,0,.08);
+            display:block; position:relative; page-break-after:always; break-after:page;
+        }
+        .utom-admin-script-root .a4-page:last-child { page-break-after:auto; break-after:auto; }
+        .utom-admin-script-root .script-cover-page .cover-header {
+            margin:0; border-radius:12px; padding:24px 20px; text-align:center;
+            border-bottom:3px solid #f5b042;
+        }
+        .utom-admin-script-root .script-cover-page .cover-header h1 {
+            font-size:25px; font-weight:900; color:#1a1d28; line-height:1.3;
+        }
+        .utom-admin-script-root .script-questions-header {
+            display:flex; justify-content:space-between; align-items:center;
+            gap:10px; padding-bottom:9px; margin-bottom:12px;
+            border-bottom:2px solid #f5b042; font-size:12px; font-weight:900;
+            color:#1a1d28; text-transform:uppercase; letter-spacing:.4px;
+        }
+        .utom-admin-script-root .script-question {
+            padding:13px 14px 13px 16px !important; margin:0 0 10px !important;
+            border-left-width:4px !important; border-radius:10px;
+            background:#fafbfc; border-bottom:0 !important;
+        }
+        .utom-admin-script-root .script-question .q-head { font-size:13px !important; line-height:1.55; }
+        .utom-admin-script-root .script-question .q-answer { font-size:12px !important; line-height:1.65; }
+        .utom-admin-script-root .script-question .q-scratch img,
+        .utom-admin-script-root .scratch-pad-view img {
+            width:100%; height:auto; max-height:none !important; object-fit:contain;
+            display:block; background:#fff;
+        }
+        .utom-admin-script-root .script-question .q-scratch,
+        .utom-admin-script-root .scratch-pad-view {
+            max-height:620px; overflow:auto !important; -webkit-overflow-scrolling:touch;
+            background:#fff;
+        }
+        .utom-admin-script-root .script-actions-bar {
+            display:flex; justify-content:flex-end; flex-wrap:wrap; gap:10px;
+            width:100%; max-width:820px; margin:0 auto; padding:12px 4px 24px;
+        }
+        @media(max-width:600px) {
+            .academic-ca-assessment-card { align-items:flex-start; flex-direction:column; }
+            .academic-ca-card-actions { width:100%; justify-content:flex-start; }
+            .utom-admin-script-root .a4-page { padding:15px 12px; border-radius:11px; }
+            .utom-admin-script-root .script-cover-page .cover-header h1 { font-size:20px; }
+        }
+
+
+        .academic-year-sheet-heading { display:flex; flex-direction:column; gap:4px; margin:12px 0; }
+        .academic-year-sheet-heading strong { font-size:14px; color:#1a1d28; }
+        .academic-year-sheet-heading span { font-size:11px; color:#7b8190; }
+        .academic-score-table-wrap { width:100%; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+        .academic-score-table-wrap table { min-width:760px; border-collapse:collapse; width:100%; }
+        .academic-score-table-wrap th,.academic-score-table-wrap td { border:1px solid #e5e8ed; padding:9px 10px; font-size:11px; text-align:left; white-space:nowrap; }
+        .academic-score-table-wrap th { background:#fff8ed; color:#79521b; font-weight:800; }
+
+</style>
             </head>
             <body>
                 <!-- PAGE 1: COVER IMAGE (if exists) -->
@@ -25365,11 +25524,30 @@ window.addEventListener('hashchange', () => {
             }).sort((a,b)=>a.name.localeCompare(b.name));
         }
         function academicRenderAssignments(){
-            const term=academicTermObject();const box=document.getElementById('academicAssessmentAssignments');if(!box)return;
+            const term=academicTermObject(),box=document.getElementById('academicAssessmentAssignments');if(!box)return;
             if(!term){box.innerHTML='<div class="academic-empty">Choose a year and term to manage its assessments and score sheet.</div>';return;}
             const links=Object.entries(term.assessments||{}).map(([id,v])=>({id,...v}));
-            box.innerHTML=links.length?links.map(link=>{const a=assessments.find(x=>x.id===link.id);return `<div class="academic-assignment"><div><strong>${academicSafe(a?academicAssessmentTitle(a):'Assessment unavailable')}</strong><small>${link.role==='ca'?'Continuous Assessment':'Year assessment'}${link.role==='year'?` · Weight ${Number(link.yearWeight)||0}`:''} · ${academicResponsesFor(link.id).length} completed scripts</small></div><button type="button" data-academic-remove="${academicSafe(link.id)}"><i class="fas fa-unlink"></i> Remove</button></div>`;}).join(''):'<div class="academic-empty">No assessments linked to this term yet. Create an assessment using the normal Test / Quiz / Exam / Assignment buttons, then add it here.</div>';
+            box.innerHTML=links.length?links.map(link=>{
+                const a=assessments.find(x=>x.id===link.id);
+                const count=academicResponsesFor(link.id).length;
+                return `<div class="academic-assignment academic-ca-assessment-card">
+                    <div class="academic-ca-assessment-info">
+                        <strong>${academicSafe(a?academicAssessmentTitle(a):'Assessment unavailable')}</strong>
+                        <small>${link.role==='ca'?'Continuous Assessment':'Year assessment'}${link.role==='year'?` · Weight ${Number(link.yearWeight)||0}`:''} · ${count} completed scripts</small>
+                        ${a?`<small class="academic-ca-meta">${academicSafe(a.duration||'Duration not set')} · ${Number(a.totalMarks)||0} total marks · ${academicSafe(a.status||'draft')}</small>`:''}
+                    </div>
+                    <div class="academic-ca-card-actions">
+                        ${a?`<button type="button" class="academic-preview-btn" data-academic-preview="${academicSafe(link.id)}"><i class="fas fa-eye"></i> Preview</button>`:''}
+                        <button type="button" data-academic-remove="${academicSafe(link.id)}"><i class="fas fa-unlink"></i> Remove</button>
+                    </div>
+                </div>`;
+            }).join(''):'<div class="academic-empty">No assessments linked to this term yet. Create a Test, Quiz, Exam or Assignment using the normal Test / Exams page, then add it here. Your linked CA assessments will appear here with a preview option.</div>';
             box.querySelectorAll('[data-academic-remove]').forEach(btn=>btn.addEventListener('click',()=>academicRemoveAssessment(btn.dataset.academicRemove)));
+            box.querySelectorAll('[data-academic-preview]').forEach(btn=>btn.addEventListener('click',()=>{
+                const id=btn.dataset.academicPreview;
+                if(typeof window.previewAssessment==='function')window.previewAssessment(id);
+                else showToast('Assessment preview is not available.','error');
+            }));
         }
         function academicShowTermSheet(){
             const term=academicTermObject(),box=document.getElementById('academicScoreSheet');if(!term){showToast('Select a term first.','error');return;}
@@ -25377,19 +25555,99 @@ window.addEventListener('hashchange', () => {
             const headers=ca.map(x=>assessments.find(a=>a.id===x.id)).filter(Boolean);
             let html=`<table><thead><tr><th>Student name</th><th>Student phone number</th><th>Student exam number</th>${headers.map(a=>`<th>${academicSafe(academicAssessmentTitle(a))}<br><small>Score / ${Number(a.totalMarks)||0}</small></th>`).join('')}<th>Total term score / ${Number(term.caMaximum)||0}</th></tr></thead><tbody>`;
             if(!rows.length)html+=`<tr><td colspan="${4+headers.length}" class="academic-empty">No completed CA assessment scripts found for this term.</td></tr>`;
-            rows.forEach(row=>{html+=`<tr><td>${academicSafe(row.name)}</td><td>${academicSafe(row.phone)}</td><td>${academicSafe(row.examNumber)}</td>${headers.map(a=>{const r=row.assessments[a.id];return `<td>${r?Number(r.score)||0:'—'} / ${Number(a.totalMarks)||0}</td>`;}).join('')}<td>${row.termScore.toFixed(2)}</td></tr>`;});
+            rows.forEach(row=>{html+=`<tr><td>${academicSafe(row.name)}</td><td>${academicSafe(row.phone)}</td><td>${academicSafe(row.examNumber)}</td>${headers.map(a=>{const r=row.assessments[a.id];return `<td>${r?Number(r.score)||0:0} / ${Number(a.totalMarks)||0}</td>`;}).join('')}<td>${row.termScore.toFixed(2)}</td></tr>`;});
             html+='</tbody></table>';box.innerHTML=html;box.style.display='block';
         }
         function academicYearRows(){
             const year=academicYears.find(y=>String(y.year)===String(academicActiveYear));if(!year)return[];
-            const termRows=(year.terms||[]).map(t=>({term:t,rows:academicBuildRowsForTerm(t)}));
+            const termRows=(year.terms||[]).map(t=>{
+                const links=Object.entries(t.assessments||{}).map(([id,v])=>({id,...v}));
+                const caLinks=links.filter(x=>x.role==='ca');
+                const students=new Map();
+                links.forEach(link=>academicResponsesFor(link.id).forEach(r=>{
+                    if(!students.has(r.userId))students.set(r.userId,{userId:r.userId,assessments:{}});
+                    students.get(r.userId).assessments[link.id]=r;
+                }));
+                return {term:t,links,caLinks,students};
+            });
             const yearlyAssessments=assessments.filter(a=>String(a.academicYear)===String(academicActiveYear)&&a.academicRole==='year');
-            const ids=new Set();termRows.forEach(t=>t.rows.forEach(r=>ids.add(r.userId)));yearlyAssessments.forEach(a=>academicResponsesFor(a.id).forEach(r=>ids.add(r.userId)));
-            return [...ids].map(uid=>{const user=users.find(u=>u.uid===uid)||{};let total=0;const terms={};termRows.forEach(t=>{const row=t.rows.find(r=>r.userId===uid);const val=row?.termScore||0;terms[t.term.name]=val;total+=val;});const extra={};yearlyAssessments.forEach(a=>{const r=academicResponsesFor(a.id).find(x=>x.userId===uid);const pct=Number(a.totalMarks)>0?(Number(r?.score)||0)/Number(a.totalMarks):0;const points=pct*(Number(a.academicYearWeight)||0);extra[a.id]={score:r?.score??'',total:a.totalMarks||0,points};total+=points;});return{userId:uid,name:academicStudentName(user),phone:academicPhone(user),examNumber:academicExamNo(user),terms,extra,total};}).sort((a,b)=>a.name.localeCompare(b.name));
+            const ids=new Set();
+            termRows.forEach(t=>t.students.forEach((_,uid)=>ids.add(uid)));
+            yearlyAssessments.forEach(a=>academicResponsesFor(a.id).forEach(r=>ids.add(r.userId)));
+            return [...ids].map(uid=>{
+                const user=users.find(u=>u.uid===uid)||{};
+                let total=0;
+                const terms={};
+                termRows.forEach(({term,links,caLinks,students})=>{
+                    const student=students.get(uid);
+                    const assessmentScores={};
+                    links.forEach(link=>{
+                        const ass=assessments.find(a=>a.id===link.id);
+                        const response=student?.assessments?.[link.id]||academicResponsesFor(link.id).find(r=>r.userId===uid);
+                        assessmentScores[link.id]={
+                            name:ass?academicAssessmentTitle(ass):'Assessment unavailable',
+                            score:response?Number(response.score)||0:0,
+                            maximum:Number(ass?.totalMarks)||0,
+                            submitted:!!response,
+                            role:link.role||'ca'
+                        };
+                    });
+                    let earned=0,available=0;
+                    caLinks.forEach(link=>{
+                        const item=assessmentScores[link.id];
+                        if(item){available+=item.maximum;earned+=item.score;}
+                    });
+                    const termScore=available>0?(earned/available)*(Number(term.caMaximum)||0):0;
+                    terms[term.id]={name:term.name,assessmentScores,termScore,caMaximum:Number(term.caMaximum)||0,earned,available};
+                    total+=termScore;
+                });
+                const extra={};
+                yearlyAssessments.forEach(a=>{
+                    const r=academicResponsesFor(a.id).find(x=>x.userId===uid);
+                    const score=Number(r?.score)||0;
+                    const max=Number(a.totalMarks)||0;
+                    const points=max>0?(score/max)*(Number(a.academicYearWeight)||0):0;
+                    extra[a.id]={name:academicAssessmentTitle(a),score:r?score:0,total:max,points,submitted:!!r,weight:Number(a.academicYearWeight)||0};
+                    total+=points;
+                });
+                return {userId:uid,name:academicStudentName(user),phone:academicPhone(user),examNumber:academicExamNo(user),terms,extra,total};
+            }).sort((a,b)=>a.name.localeCompare(b.name));
         }
         function academicBuildRowsForTerm(term){
             const ca=Object.entries(term.assessments||{}).filter(([,v])=>v.role==='ca');const students=new Map();ca.forEach(([id])=>academicResponsesFor(id).forEach(r=>{if(!students.has(r.userId))students.set(r.userId,{userId:r.userId,assessments:{}});students.get(r.userId).assessments[id]=r;}));
             return [...students.values()].map(row=>{let earned=0,available=0;ca.forEach(([id])=>{const a=assessments.find(x=>x.id===id),r=row.assessments[id];if(a){available+=Number(a.totalMarks)||0;if(r)earned+=Number(r.score)||0;}});return{...row,termScore:available?(earned/available)*(Number(term.caMaximum)||0):0};});
+        }
+        function academicShowYearSheet(){
+            const year=academicYears.find(y=>String(y.year)===String(academicActiveYear));
+            const box=document.getElementById('academicScoreSheet');
+            if(!year||!box){showToast('Select an academic year first.','error');return;}
+            const terms=year.terms||[];
+            const rows=academicYearRows();
+            const caColumns=[];
+            terms.forEach(term=>{
+                Object.entries(term.assessments||{}).forEach(([id,link])=>{
+                    if(link.role!=='ca')return;
+                    const ass=assessments.find(a=>a.id===id);
+                    if(ass)caColumns.push({termId:term.id,id,title:`${term.name}: ${academicAssessmentTitle(ass)}`,max:Number(ass.totalMarks)||0});
+                });
+            });
+            const yearly=assessments.filter(a=>String(a.academicYear)===String(academicActiveYear)&&a.academicRole==='year');
+            const headers=['Student name','Student phone number','Student exam number',
+                ...caColumns.map(c=>`${c.title} / ${c.max}`),
+                ...terms.map(t=>`${t.name} CA / ${Number(t.caMaximum)||0}`),
+                ...yearly.map(a=>`${academicAssessmentTitle(a)} / ${Number(a.totalMarks)||0}`),
+                'Total year score'];
+            let html=`<div class="academic-year-sheet-heading"><strong>${academicSafe(academicActiveYear)} Annual CA Score Sheet</strong><span>Individual assessment scores are grouped by term, followed by the term CA totals.</span></div><div class="academic-score-table-wrap"><table><thead><tr>${headers.map(h=>`<th>${academicSafe(h)}</th>`).join('')}</tr></thead><tbody>`;
+            if(!rows.length)html+=`<tr><td colspan="${headers.length}" class="academic-empty">No completed scripts found for this academic year.</td></tr>`;
+            rows.forEach(row=>{
+                const detail=caColumns.map(c=>row.terms[c.termId]?.assessmentScores?.[c.id]?.score??0);
+                const termTotals=terms.map(t=>Number((row.terms[t.id]?.termScore||0).toFixed(2)));
+                const yearScores=yearly.map(a=>row.extra[a.id]?.score||0);
+                html+=`<tr><td>${academicSafe(row.name)}</td><td>${academicSafe(row.phone)}</td><td>${academicSafe(row.examNumber)}</td>${detail.map(v=>`<td>${v}</td>`).join('')}${termTotals.map(v=>`<td>${v.toFixed(2)}</td>`).join('')}${yearScores.map(v=>`<td>${v}</td>`).join('')}<td><strong>${row.total.toFixed(2)}</strong></td></tr>`;
+            });
+            html+='</tbody></table></div>';
+            box.innerHTML=html;box.style.display='block';
+            box.scrollIntoView({behavior:'smooth',block:'start'});
         }
         async function academicLoadXLSX(){
             if(window.XLSX)return window.XLSX;
@@ -25406,9 +25664,48 @@ window.addEventListener('hashchange', () => {
         }
         async function academicDownloadYear(){
             const year=academicYears.find(y=>String(y.year)===String(academicActiveYear));if(!year){showToast('Select an academic year first.','error');return;}
-            try{const XLSX=await academicLoadXLSX();const rows=academicYearRows();const terms=year.terms||[];const extra=assessments.filter(a=>String(a.academicYear)===String(academicActiveYear)&&a.academicRole==='year');const data=[['ACADEMIC YEAR',academicActiveYear],[],['Student Name','Student Phone Number','Student Exam Number',...terms.map(t=>`${t.name} CA / ${Number(t.caMaximum)||0}`),...extra.map(a=>`${academicAssessmentTitle(a)} / ${Number(a.academicYearWeight)||0}`),'Total Year Score']];
-                rows.forEach(r=>data.push([r.name,r.phone,r.examNumber,...terms.map(t=>Number((r.terms[t.name]||0).toFixed(2))),...extra.map(a=>r.extra[a.id]?.points?Number(r.extra[a.id].points.toFixed(2)):0),Number(r.total.toFixed(2))]));
-                const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(data),String(academicActiveYear).slice(0,31));XLSX.writeFile(wb,`UTOM_${academicActiveYear}_Annual_Scores.xlsx`);showToast('Annual Excel score sheet downloaded.','success');
+            try{
+                const XLSX=await academicLoadXLSX();
+                const rows=academicYearRows();
+                const terms=year.terms||[];
+                const yearlyAssessments=assessments.filter(a=>String(a.academicYear)===String(academicActiveYear)&&a.academicRole==='year');
+                const termAssessmentColumns=[];
+                terms.forEach(term=>{
+                    const links=Object.entries(term.assessments||{}).map(([id,v])=>({id,...v})).filter(link=>link.role==='ca');
+                    links.forEach(link=>{
+                        const ass=assessments.find(a=>a.id===link.id);
+                        if(ass)termAssessmentColumns.push({termId:term.id,assessmentId:link.id,title:`${term.name} - ${academicAssessmentTitle(ass)}`,maximum:Number(ass.totalMarks)||0,role:link.role||'ca'});
+                    });
+                });
+                const headers=[
+                    'Student Name','Student Phone Number','Student Exam Number',
+                    ...termAssessmentColumns.map(c=>`${c.title} / ${c.maximum}`),
+                    ...terms.map(t=>`${t.name} CA Total / ${Number(t.caMaximum)||0}`),
+                    ...yearlyAssessments.map(a=>`${academicAssessmentTitle(a)} / ${Number(a.totalMarks)||0} (Weight ${Number(a.academicYearWeight)||0})`),
+                    'Total Year Score'
+                ];
+                const data=[
+                    ['ACADEMIC YEAR',academicActiveYear],
+                    ['ANNUAL CONTINUOUS ASSESSMENT SCORE SHEET','Individual assessment scores are shown under each term, followed by each term CA total.'],
+                    [],
+                    headers
+                ];
+                rows.forEach(row=>{
+                    const individualScores=termAssessmentColumns.map(c=>{
+                        const term=row.terms[c.termId];
+                        const item=term?.assessmentScores?.[c.assessmentId];
+                        return item?item.score:0;
+                    });
+                    const termTotals=terms.map(t=>Number((row.terms[t.id]?.termScore||0).toFixed(2)));
+                    const yearScores=yearlyAssessments.map(a=>row.extra[a.id]?.score||0);
+                    data.push([row.name,row.phone,row.examNumber,...individualScores,...termTotals,...yearScores,Number(row.total.toFixed(2))]);
+                });
+                const wb=XLSX.utils.book_new();
+                const ws=XLSX.utils.aoa_to_sheet(data);
+                ws['!cols']=[{wch:26},{wch:19},{wch:20},...headers.slice(3).map(()=>({wch:24}))];
+                XLSX.utils.book_append_sheet(wb,ws,String(academicActiveYear).slice(0,31));
+                XLSX.writeFile(wb,`UTOM_${academicActiveYear}_Annual_CA_Assessment_Scores.xlsx`);
+                showToast('Annual Excel downloaded with every term assessment name, score, term CA total and final year score.','success');
             }catch(e){showToast(e.message,'error');}
         }
         document.getElementById('createAcademicTermBtn')?.addEventListener('click',academicCreateTerm);
@@ -25417,6 +25714,7 @@ window.addEventListener('hashchange', () => {
         document.getElementById('addAssessmentToTermBtn')?.addEventListener('click',academicAddAssessment);
         document.getElementById('refreshAcademicViewBtn')?.addEventListener('click',()=>{academicRenderSelectors();academicRenderAssignments();academicShowTermSheet();});
         document.getElementById('viewTermScoreBtn')?.addEventListener('click',academicShowTermSheet);
+        document.getElementById('viewYearScoreBtn')?.addEventListener('click',academicShowYearSheet);
         document.getElementById('downloadTermScoreBtn')?.addEventListener('click',academicDownloadTerm);
         document.getElementById('downloadYearScoreBtn')?.addEventListener('click',academicDownloadYear);
         // Refresh academic controls whenever the existing assessment or response cache updates.
