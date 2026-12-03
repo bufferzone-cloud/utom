@@ -24056,9 +24056,15 @@ function renderOngoingList() {
 
     let allQuestions = [];
     // Accept both the current array format and older/malformed section records.
-    if (Array.isArray(ass.sections) && ass.sections.length) {
-        ass.sections.forEach((sec, sectionIndex) => {
-            const sectionQuestions = Array.isArray(sec?.questions) ? sec.questions : [];
+    const sectionRecords = Array.isArray(ass.sections)
+        ? ass.sections
+        : (ass.sections && typeof ass.sections === 'object' ? Object.values(ass.sections) : []);
+    if (sectionRecords.length) {
+        sectionRecords.forEach((sec, sectionIndex) => {
+            const rawQuestions = sec?.questions;
+            const sectionQuestions = Array.isArray(rawQuestions)
+                ? rawQuestions
+                : (rawQuestions && typeof rawQuestions === 'object' ? Object.values(rawQuestions) : []);
             sectionQuestions.forEach(q => {
                 if (q && typeof q === 'object') {
                     allQuestions.push({ ...q, section: sec.name || `Section ${sectionIndex + 1}` });
@@ -24068,6 +24074,17 @@ function renderOngoingList() {
     } else if (Array.isArray(ass.questions)) {
         allQuestions = ass.questions.filter(q => q && typeof q === 'object')
             .map(q => ({ ...q, section: 'General' }));
+    } else if (ass.questions && typeof ass.questions === 'object') {
+        allQuestions = Object.values(ass.questions).filter(q => q && typeof q === 'object')
+            .map(q => ({ ...q, section: 'General' }));
+    }
+
+    if (!allQuestions.length) {
+        console.warn('[UTOM] No questions were found for this assessment.', {
+            assessmentId: response.assessmentId,
+            sectionsType: Array.isArray(ass.sections) ? 'array' : typeof ass.sections,
+            questionsType: Array.isArray(ass.questions) ? 'array' : typeof ass.questions
+        });
     }
 
     const answers = response.answers || {};
@@ -24194,6 +24211,7 @@ function renderOngoingList() {
                 ${ass.cover?.institutionName ? `<div style="margin-top:4px;color:#1a1d28;font-size:11px;">${escapeHtml(ass.cover.institutionName)}</div>` : ''}
             </div>
             <div style="padding:20px 24px;">
+                ${allQuestions.length ? '' : '<div style="padding:18px;border:1px solid #f1d7a8;background:#fffaf0;border-radius:12px;color:#79521b;font-size:13px;">No questions were found in this assessment record. The response is loaded, but the assessment question structure is missing or stored in an unsupported format.</div>'}
     `;
 
     allQuestions.forEach((q, idx) => {
@@ -24218,6 +24236,9 @@ function renderOngoingList() {
         }
 
         const scratch = scratchData[qKey] || null;
+        const scratchSrc = typeof scratch === 'string'
+            ? scratch
+            : (scratch && typeof scratch.dataUrl === 'string' ? scratch.dataUrl : '');
         const res = computedResults[qKey];
         let mark = res ? res.score : 0;
 
@@ -24296,10 +24317,10 @@ function renderOngoingList() {
                         <i class="fas fa-chevron-down"></i> View Scratch Pad
                     </button>
                     <div id="scratch-${idx}" style="display:none;margin-top:6px;">
-                        ${scratch ? `
+                        ${scratchSrc ? `
                             <div class="scratch-pad-view" style="border:1px solid rgba(229,232,237,0.5);border-radius:10px;overflow:hidden;background:rgba(250,251,252,0.4);">
                                 <div class="scratch-label" style="font-size:10px;font-weight:600;color:#8b8fa3;padding:4px 10px;background:rgba(240,240,245,0.4);border-bottom:1px solid rgba(229,232,237,0.5);">✏️ Student's Scratch Pad</div>
-                                <img src="${scratch}" alt="Scratch pad drawing" style="width:100%;height:auto;display:block;max-height:200px;object-fit:contain;" />
+                                <img src="${scratchSrc}" alt="Scratch pad drawing" style="width:100%;height:auto;display:block;max-height:none;object-fit:contain;" />
                             </div>
                         ` : `
                             <div style="font-size:11px;color:#8b8fa3;font-style:italic;">Student did not open the scratch pad for this question.</div>
@@ -24330,68 +24351,59 @@ function renderOngoingList() {
 
     document.getElementById('studentScriptContainer').innerHTML = html;
 
-    // Rebuild the admin response using the same A4 booklet rhythm as the student script.
-    // Existing question nodes are moved (not recreated), so marking and scratch-pad controls remain functional.
-    (function applyAdminStudentScriptLayout() {
+    // Build the A4-style viewer WITHOUT extracting or discarding question nodes.
+    // The previous implementation only moved direct .script-question children.
+    // If the question markup is wrapped in another element, that selector returns
+    // zero items and the entire answer area is accidentally left behind.
+    (function applyAdminStudentScriptLayoutSafely() {
         const container = document.getElementById('studentScriptContainer');
         const booklet = container?.querySelector('.script-booklet');
-        if (!booklet || booklet.dataset.studentLayoutApplied === '1') return;
-        const cover = Array.from(booklet.children).find(child =>
-            child.classList && child.classList.contains('cover-header')
-        );
+        if (!booklet || booklet.dataset.adminLayoutApplied === '1') return;
 
-        // IMPORTANT:
-        // The first direct DIV in .script-booklet is the yellow .cover-header.
-        // Do not use ':scope > div' here because that selects the header again
-        // and causes the question/answer content to be discarded.
-        // Select the actual content wrapper, which is a different child.
-        const content = Array.from(booklet.children).find(child =>
-            child !== cover && child.tagName === 'DIV'
-        );
+        const children = Array.from(booklet.children);
+        const cover = children.find(el => el.classList?.contains('cover-header'));
+        const content = children.find(el => el !== cover && el.tagName === 'DIV');
 
         if (!cover || !content) {
-            console.error('[UTOM] Could not locate the script cover and question content.', {
+            console.warn('[UTOM] Keeping original script layout because the cover/content wrappers were not found.', {
                 coverFound: !!cover,
                 contentFound: !!content,
-                bookletChildren: Array.from(booklet.children).map(child => child.className || child.tagName)
+                children: children.map(el => el.className || el.tagName)
             });
             return;
         }
 
-        // Mark the layout as applied only after both required elements exist.
-        booklet.dataset.studentLayoutApplied = '1';
-
-        const questions = Array.from(content.children).filter(child =>
-            child.classList && child.classList.contains('script-question')
-        );
-        const actionCandidate = content.lastElementChild;
-        const actionBar = actionCandidate && !actionCandidate.classList.contains('script-question')
-            ? actionCandidate : null;
-
         const root = document.createElement('div');
         root.className = 'utom-admin-script-root';
+
         const coverPage = document.createElement('section');
         coverPage.className = 'a4-page script-cover-page';
         coverPage.appendChild(cover);
-        root.appendChild(coverPage);
 
-        const pageSize = 5;
-        for (let i = 0; i < questions.length; i += pageSize) {
-            const pageQuestions = questions.slice(i, i + pageSize);
-            const page = document.createElement('section');
-            page.className = 'a4-page script-questions-page';
-            const heading = document.createElement('div');
-            heading.className = 'script-questions-header';
-            heading.innerHTML = `<span>Assessment Script · Questions ${i + 1}–${Math.min(i + pageSize, questions.length)}</span><span>${Math.floor(i / pageSize) + 1}</span>`;
-            page.appendChild(heading);
-            pageQuestions.forEach(q => page.appendChild(q));
-            root.appendChild(page);
-        }
-        if (actionBar) {
-            actionBar.classList.add('script-actions-bar');
-            root.appendChild(actionBar);
-        }
+        const answerPage = document.createElement('section');
+        answerPage.className = 'a4-page script-answers-page';
+        const heading = document.createElement('div');
+        heading.className = 'script-questions-header';
+        heading.innerHTML = '<span>Assessment Script · Questions and Student Answers</span><span>UTOM</span>';
+        answerPage.appendChild(heading);
+
+        // Move the COMPLETE answer container, not just selected child nodes.
+        // This preserves nested question wrappers, scratchpad controls, remarks,
+        // marks controls, images and any future question types.
+        answerPage.appendChild(content);
+
+        root.appendChild(coverPage);
+        root.appendChild(answerPage);
+
+        // Preserve any additional content that may have been added by newer builds.
+        children.forEach(el => {
+            if (el !== cover && el !== content && el.parentNode === booklet) {
+                answerPage.appendChild(el);
+            }
+        });
+
         booklet.replaceWith(root);
+        root.dataset.adminLayoutApplied = '1';
     })();
 
     // Keep the main application scroller as the single vertical scroll surface.
