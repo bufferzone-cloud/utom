@@ -21164,6 +21164,10 @@ function buildScriptContentHTML(responseId, opts = {}) {
             }
 
             const scratch = scratchData[qKey] || null;
+            // Support both the current object format and older data-URL-only records.
+            const scratchSrc = typeof scratch === 'string'
+                ? scratch
+                : (scratch && typeof scratch.dataUrl === 'string' ? scratch.dataUrl : '');
             const mark = marks[qKey] !== undefined ? marks[qKey] : 0;
             const res = questionResults[qKey] || null;
             const isAuto = res ? res.isAuto
@@ -21246,7 +21250,7 @@ function buildScriptContentHTML(responseId, opts = {}) {
                             <i class="fas fa-check-circle"></i> Correct Answer: ${escapeHtml(correctDisplay)}
                         </div>` : ''}
                     ${extraCorrectHtml}
-                    ${scratch ? `<div class="script-q-scratch"><img src="${scratch}" alt="Scratch work" /></div>` : ''}
+                    ${scratchSrc ? `<div class="script-q-scratch"><div class="label">Scratchpad Work</div><img src="${scratchSrc}" alt="Scratch work" /></div>` : ''}
                     ${response.remarks && response.remarks[qKey] ? `
                         <div class="script-q-remark"><strong>Remark:</strong> ${escapeHtml(response.remarks[qKey])}</div>` : ''}
                 </div>`;
@@ -21301,11 +21305,115 @@ function hideSpinner() {
 // =================================================================
 // ===== PDF SCRIPT DOWNLOAD (replaces PNG + HTML) =================
 // =================================================================
-window.downloadAssessmentPDFWithSpinner = function(responseId) {
-    showSpinner('Generating PDF...');
-    setTimeout(() => {
-        downloadAssessmentPDF(responseId);
-    }, 100);
+window.downloadAssessmentPDFWithSpinner = async function(responseId) {
+    const response = allAssessmentResponses.find(r => r.id === responseId);
+    if (!response) {
+        addNotification('danger', 'Unable to find this submitted script. Refresh the page and try again.');
+        return;
+    }
+
+    const built = buildScriptContentHTML(responseId, { forDownload: true });
+    if (!built || !built.html) {
+        addNotification('danger', 'The script could not be prepared for PDF export.');
+        return;
+    }
+
+    const assessmentName = (built.ass && built.ass.name) ? built.ass.name : 'Assessment';
+    const studentName = response.studentInfo
+        ? [response.studentInfo.firstName, response.studentInfo.lastName].filter(Boolean).join('_')
+        : '';
+    const safeName = (value) => String(value || '')
+        .replace(/[\\/:*?"<>|]+/g, '')
+        .replace(/\s+/g, '_')
+        .slice(0, 70);
+    const filename = `UTOM_${safeName(studentName || 'Student')}_${safeName(assessmentName)}_Script.pdf`;
+
+    let staging = null;
+    try {
+        showSpinner('Preparing your PDF...');
+
+        // Load html2pdf only when needed, so the rest of the portal does not depend on it.
+        if (typeof window.html2pdf !== 'function') {
+            await new Promise((resolve, reject) => {
+                const existing = document.querySelector('script[data-utom-html2pdf]');
+                if (existing) {
+                    existing.addEventListener('load', resolve, { once: true });
+                    existing.addEventListener('error', reject, { once: true });
+                    return;
+                }
+                const script = document.createElement('script');
+                script.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js';
+                script.async = true;
+                script.dataset.utomHtml2pdf = '1';
+                script.onload = resolve;
+                script.onerror = () => reject(new Error('The PDF library could not be loaded. Check your internet connection and try again.'));
+                document.head.appendChild(script);
+            });
+        }
+
+        if (typeof window.html2pdf !== 'function') {
+            throw new Error('PDF generator is unavailable. Please reload the portal and try again.');
+        }
+
+        staging = document.createElement('div');
+        staging.id = 'utomPdfExportStage';
+        staging.style.cssText = [
+            'position:fixed',
+            'left:-100000px',
+            'top:0',
+            'width:794px',
+            'background:#ffffff',
+            'z-index:-1',
+            'pointer-events:none'
+        ].join(';');
+        staging.innerHTML = built.html;
+        document.body.appendChild(staging);
+
+        // Wait for images to finish loading before taking the PDF snapshot.
+        const images = Array.from(staging.querySelectorAll('img'));
+        await Promise.all(images.map(img => {
+            if (img.complete) return Promise.resolve();
+            return new Promise(resolve => {
+                img.onload = resolve;
+                img.onerror = resolve;
+                setTimeout(resolve, 8000);
+            });
+        }));
+        if (document.fonts && document.fonts.ready) {
+            await Promise.race([document.fonts.ready, new Promise(resolve => setTimeout(resolve, 2500))]);
+        }
+
+        const root = staging.querySelector('.utom-script-root') || staging;
+        await window.html2pdf()
+            .set({
+                margin: [10, 10, 12, 10],
+                filename,
+                image: { type: 'jpeg', quality: 0.98 },
+                html2canvas: {
+                    scale: 2,
+                    useCORS: true,
+                    allowTaint: false,
+                    backgroundColor: '#ffffff',
+                    logging: false,
+                    scrollX: 0,
+                    scrollY: 0
+                },
+                jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+                pagebreak: { mode: ['css', 'legacy'], avoid: ['.script-q-item', '.script-header', '.script-summary'] }
+            })
+            .from(root)
+            .save();
+
+        addNotification('success', 'Your script PDF has been generated.');
+    } catch (error) {
+        console.error('UTOM PDF export failed:', error);
+        addNotification('danger', error && error.message
+            ? error.message
+            : 'PDF download failed. Please try again.');
+    } finally {
+        if (staging && staging.parentNode) staging.parentNode.removeChild(staging);
+        hideSpinner();
+    }
 };
 
 
