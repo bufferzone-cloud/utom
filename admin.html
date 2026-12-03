@@ -24336,12 +24336,34 @@ function renderOngoingList() {
         const container = document.getElementById('studentScriptContainer');
         const booklet = container?.querySelector('.script-booklet');
         if (!booklet || booklet.dataset.studentLayoutApplied === '1') return;
-        booklet.dataset.studentLayoutApplied = '1';
-        const cover = booklet.querySelector(':scope > .cover-header');
-        const content = booklet.querySelector(':scope > div');
-        if (!cover || !content) return;
+        const cover = Array.from(booklet.children).find(child =>
+            child.classList && child.classList.contains('cover-header')
+        );
 
-        const questions = Array.from(content.querySelectorAll(':scope > .script-question'));
+        // IMPORTANT:
+        // The first direct DIV in .script-booklet is the yellow .cover-header.
+        // Do not use ':scope > div' here because that selects the header again
+        // and causes the question/answer content to be discarded.
+        // Select the actual content wrapper, which is a different child.
+        const content = Array.from(booklet.children).find(child =>
+            child !== cover && child.tagName === 'DIV'
+        );
+
+        if (!cover || !content) {
+            console.error('[UTOM] Could not locate the script cover and question content.', {
+                coverFound: !!cover,
+                contentFound: !!content,
+                bookletChildren: Array.from(booklet.children).map(child => child.className || child.tagName)
+            });
+            return;
+        }
+
+        // Mark the layout as applied only after both required elements exist.
+        booklet.dataset.studentLayoutApplied = '1';
+
+        const questions = Array.from(content.children).filter(child =>
+            child.classList && child.classList.contains('script-question')
+        );
         const actionCandidate = content.lastElementChild;
         const actionBar = actionCandidate && !actionCandidate.classList.contains('script-question')
             ? actionCandidate : null;
