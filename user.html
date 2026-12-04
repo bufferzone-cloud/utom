@@ -21692,6 +21692,44 @@ function studentCAName() {
     return full || currentUser?.displayName || currentUser?.email?.split('@')[0] || 'Student';
 }
 
+/*
+ * CA visibility follows the exact same register-membership rule as Exam Hub.
+ * A term link alone does not grant access: the assessment itself must exist
+ * and at least one of its assigned registers must contain the signed-in user.
+ */
+function studentCAHasRegisterAccess(assessment) {
+    if (!assessment || !currentUser?.uid) return false;
+    const assignedRegisters = Array.isArray(assessment.registerIds)
+        ? assessment.registerIds
+        : Object.values(assessment.registerIds || {});
+    return assignedRegisters.some(registerId => userRegisterIds.has(String(registerId)));
+}
+
+function studentCAProfileDetails() {
+    const custom = userData?.customFields || {};
+    const firstAvailable = (...values) => {
+        for (const value of values) {
+            if (value !== undefined && value !== null && String(value).trim() !== '') {
+                return String(value).trim();
+            }
+        }
+        return '—';
+    };
+    return {
+        name: studentCAName(),
+        examNumber: firstAvailable(
+            custom.examNumber, custom.examNo, custom.studentNumber, custom.studentId,
+            userData?.examNumber, userData?.examNo, userData?.studentNumber, userData?.studentId
+        ),
+        nrc: firstAvailable(custom.nrc, userData?.nrc, userData?.NRC),
+        college: firstAvailable(
+            custom.collegeName, custom.college, custom.institution, custom.university,
+            userData?.collegeName, userData?.college, userData?.institution, userData?.university
+        ),
+        email: currentUser?.email || userData?.email || '—'
+    };
+}
+
 function studentCACollectRows() {
     const years = [];
     let hasAnyCA = false;
@@ -21700,10 +21738,12 @@ function studentCACollectRows() {
         (year.terms || []).forEach(term => {
             const links = Object.entries(term.assessments || {})
                 .map(([id, link]) => ({ id, ...(link || {}) }))
-                .filter(link => String(link.role || 'ca').toLowerCase() === 'ca');
+                .filter(link => String(link.role || 'ca').toLowerCase() === 'ca')
+                .map(link => ({ link, assessment: studentCAAssessmentFor(link.id) }))
+                // Match Exam Hub: assessments outside the student's own registers are invisible.
+                .filter(item => studentCAHasRegisterAccess(item.assessment));
             if (links.length) hasAnyCA = true;
-            const assessments = links.map(link => {
-                const assessment = studentCAAssessmentFor(link.id);
+            const assessments = links.map(({ link, assessment }) => {
                 const response = studentCAResponseFor(link.id);
                 const maximum = Number(assessment?.totalMarks) || 0;
                 const score = response ? Number(response.score) || 0 : 0;
@@ -21792,7 +21832,7 @@ function renderStudentCAResults() {
     document.getElementById('downloadStudentCAPngBtn')?.addEventListener('click', downloadStudentCAScoreSheetPNG);
 }
 
-function downloadStudentCAScoreSheetPNG() {
+async function downloadStudentCAScoreSheetPNG() {
     if (!studentCAExportRows.length || !studentCAExportSummary) return;
     const width = 2480, height = 3508;
     const canvas = document.createElement('canvas');
@@ -21803,7 +21843,7 @@ function downloadStudentCAScoreSheetPNG() {
     ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, width, height);
     const margin = 150, right = width - margin, contentWidth = right - margin;
     const rows = studentCAExportRows;
-    const fixedTop = 950, footerSpace = 330;
+    const fixedTop = 1350, footerSpace = 330;
     const rowHeight = Math.max(19, Math.min(62, Math.floor((height - fixedTop - footerSpace) / Math.max(rows.length, 1))));
     const fontSize = Math.max(14, Math.min(27, Math.floor(rowHeight * 0.43)));
     const name = studentCAName();
@@ -21823,19 +21863,58 @@ function downloadStudentCAScoreSheetPNG() {
     ctx.textAlign = 'right'; ctx.font = '600 23px Arial'; ctx.fillStyle = '#ffffff';
     ctx.fillText('GENERATED ' + generated.toUpperCase(), right - 55, 470);
 
-    // Student information panel.
+    // Large student identity panel: name is the most prominent item on the sheet.
+    const profile = studentCAProfileDetails();
+    // The student's college is stored by collegeId in the registration profile.
+    // Resolve that ID to its configured college name for the official score sheet.
+    if (profile.college === '—' && userData?.customFields?.collegeId) {
+        try {
+            const registrationSetup = await loadProfileRegSetup();
+            const collegeRecord = registrationSetup?.colleges?.[userData.customFields.collegeId];
+            profile.college = collegeRecord?.name || collegeRecord?.collegeName ||
+                collegeRecord?.title || userData.customFields.collegeId;
+        } catch (collegeLookupError) {
+            console.warn('Could not resolve student college for CA score sheet:', collegeLookupError);
+        }
+    }
     let y = 635;
     ctx.textAlign = 'left'; ctx.fillStyle = '#202938'; ctx.font = '800 31px Arial';
     ctx.fillText('STUDENT DETAILS', margin, y);
     y += 38;
-    ctx.fillStyle = '#f5f7fa'; ctx.fillRect(margin, y, contentWidth, 190);
-    ctx.strokeStyle = '#dce2e9'; ctx.lineWidth = 2; ctx.strokeRect(margin, y, contentWidth, 190);
-    ctx.fillStyle = '#667085'; ctx.font = '600 22px Arial'; ctx.fillText('STUDENT NAME', margin + 32, y + 48);
-    ctx.fillText('EMAIL ADDRESS', margin + 32, y + 119);
-    ctx.fillStyle = '#202938'; ctx.font = '800 30px Arial';
-    ctx.fillText(name, margin + 32, y + 83, contentWidth - 64);
-    ctx.font = '600 25px Arial'; ctx.fillText(currentUser?.email || '—', margin + 32, y + 154, contentWidth - 64);
-    y += 245;
+
+    const profilePanelHeight = 455;
+    ctx.fillStyle = '#f5f7fa'; ctx.fillRect(margin, y, contentWidth, profilePanelHeight);
+    ctx.strokeStyle = '#dce2e9'; ctx.lineWidth = 3; ctx.strokeRect(margin, y, contentWidth, profilePanelHeight);
+    ctx.fillStyle = '#d4952a'; ctx.fillRect(margin, y, 14, profilePanelHeight);
+
+    ctx.fillStyle = '#667085'; ctx.font = '700 25px Arial';
+    ctx.fillText('STUDENT FULL NAME', margin + 42, y + 62);
+    ctx.fillStyle = '#172334';
+    let nameFontSize = 88;
+    ctx.font = `900 ${nameFontSize}px Arial`;
+    while (ctx.measureText(profile.name).width > contentWidth - 100 && nameFontSize > 42) {
+        nameFontSize -= 4;
+        ctx.font = `900 ${nameFontSize}px Arial`;
+    }
+    ctx.fillText(profile.name, margin + 42, y + 158, contentWidth - 90);
+
+    // Clear identity fields in a two-column layout.
+    const detailTop = y + 225;
+    const leftX = margin + 42;
+    const rightX = margin + contentWidth * 0.53;
+    const detailRows = [
+        { x: leftX,  top: detailTop,       label: 'EXAM / STUDENT NUMBER', value: profile.examNumber },
+        { x: rightX, top: detailTop,       label: 'NRC NUMBER',             value: profile.nrc },
+        { x: leftX,  top: detailTop + 105, label: 'COLLEGE / INSTITUTION',  value: profile.college },
+        { x: rightX, top: detailTop + 105, label: 'EMAIL ADDRESS',          value: profile.email }
+    ];
+    detailRows.forEach(detail => {
+        ctx.fillStyle = '#667085'; ctx.font = '700 20px Arial';
+        ctx.fillText(detail.label, detail.x, detail.top);
+        ctx.fillStyle = '#202938'; ctx.font = '800 27px Arial';
+        ctx.fillText(String(detail.value || '—'), detail.x, detail.top + 42, contentWidth * 0.40);
+    });
+    y += profilePanelHeight + 55;
 
     // Score table with dynamic row sizing so the complete sheet stays on one A4 page.
     const col = [margin, margin + contentWidth * .22, margin + contentWidth * .67, margin + contentWidth * .79, margin + contentWidth * .90, right];
