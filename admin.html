@@ -8536,7 +8536,13 @@ body.dark-mode .popup-user-list { border-color:#3a3a3a; background:#242424; }
                 <div class="academic-grid academic-select-row">
                     <div class="academic-field"><label>Selected year</label><select id="academicYearSelect"><option value="">Select year</option></select></div>
                     <div class="academic-field"><label>Selected term</label><select id="academicTermSelect"><option value="">Select term</option></select></div>
-                    <div class="academic-field"><label>Assessment to add to term</label><select id="academicAssessmentSelect"><option value="">Select assessment</option></select></div>
+                    <div class="academic-field academic-picker-field">
+                        <label>Assessment to add to term</label>
+                        <button type="button" id="academicOpenFolderPicker" class="academic-picker-launch">
+                            <i class="fas fa-folder-open"></i><span id="academicSelectedAssessmentLabel">Select assessment folder</span><i class="fas fa-chevron-right"></i>
+                        </button>
+                        <select id="academicAssessmentSelect" aria-hidden="true" tabindex="-1" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;"><option value="">Select assessment</option></select>
+                    </div>
                     <div class="academic-field academic-actions"><label>&nbsp;</label><button id="addAssessmentToTermBtn" class="btn-primary" type="button"><i class="fas fa-link"></i> Add assessment</button></div>
                 </div>
                 <div class="academic-grid academic-select-row">
@@ -8546,10 +8552,47 @@ body.dark-mode .popup-user-list { border-color:#3a3a3a; background:#242424; }
                 </div>
                 <div class="academic-toolbar">
                     <div><strong id="academicCurrentLabel">Select an academic year and term</strong><small id="academicCurrentHint">Term score = total marks earned ÷ total marks available × the CA maximum score set above.</small></div>
-                    <div class="academic-toolbar-buttons"><button id="viewTermScoreBtn" class="btn-outline" type="button"><i class="fas fa-table"></i> View term score sheet</button><button id="viewYearScoreBtn" class="btn-outline" type="button"><i class="fas fa-table"></i> View annual score sheet</button><button id="downloadTermScoreBtn" class="btn-primary" type="button"><i class="fas fa-file-excel"></i> Download term Excel</button><button id="downloadYearScoreBtn" class="btn-primary" type="button"><i class="fas fa-file-excel"></i> Download year Excel</button></div>
+                    <div class="academic-toolbar-buttons"><button id="academicManageTermsBtn" class="btn-outline" type="button"><i class="fas fa-calendar-days"></i> Manage created terms</button><button id="viewTermScoreBtn" class="btn-outline" type="button"><i class="fas fa-table"></i> View term score sheet</button><button id="viewYearScoreBtn" class="btn-outline" type="button"><i class="fas fa-table"></i> View annual score sheet</button><button id="downloadTermScoreBtn" class="btn-primary" type="button"><i class="fas fa-file-excel"></i> Download term Excel</button><button id="downloadYearScoreBtn" class="btn-primary" type="button"><i class="fas fa-file-excel"></i> Download year Excel</button></div>
                 </div>
                 <div id="academicAssessmentAssignments" class="academic-assignment-list"></div>
+                <div id="academicTermsManagement" class="academic-terms-management" style="display:none;">
+                    <div class="academic-terms-heading">
+                        <div><strong><i class="fas fa-calendar-days"></i> Created academic terms</strong><small>Review terms across academic years. Deleting a term removes only its academic-term links; it does not delete assessment scripts or student records.</small></div>
+                        <button type="button" class="academic-modal-close" id="academicCloseTermsPage" aria-label="Close terms page"><i class="fas fa-times"></i></button>
+                    </div>
+                    <div id="academicCreatedTermsList" class="academic-created-terms-list"></div>
+                </div>
                 <div id="academicScoreSheet" class="academic-score-sheet" style="display:none;"></div>
+
+                <!-- Folder-first assessment picker. This is an admin-only UI layer;
+                     the existing academicYears and assessments database paths remain unchanged. -->
+                <div id="academicFolderPickerModal" class="academic-picker-overlay" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="academicFolderPickerTitle">
+                    <div class="academic-picker-dialog">
+                        <div class="academic-picker-header">
+                            <div class="academic-picker-icon"><i class="fas fa-folder-tree"></i></div>
+                            <div class="academic-picker-title-wrap"><h3 id="academicFolderPickerTitle">Select assessment folder</h3><p>Choose a folder to view the assessments stored inside it.</p></div>
+                            <button type="button" class="academic-modal-close" data-academic-close-picker aria-label="Close"><i class="fas fa-times"></i></button>
+                        </div>
+                        <div class="academic-picker-search"><i class="fas fa-search"></i><input id="academicFolderSearch" type="search" placeholder="Search assessment folders..." autocomplete="off"></div>
+                        <div id="academicFolderPickerList" class="academic-picker-list"></div>
+                        <div class="academic-picker-footer"><span id="academicFolderPickerCount">0 folders</span><button type="button" class="btn-outline" data-academic-close-picker>Cancel</button></div>
+                    </div>
+                </div>
+
+                <div id="academicAssessmentPickerModal" class="academic-picker-overlay" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="academicAssessmentPickerTitle">
+                    <div class="academic-picker-dialog">
+                        <div class="academic-picker-header">
+                            <button type="button" class="academic-picker-back" id="academicBackToFolders"><i class="fas fa-arrow-left"></i></button>
+                            <div class="academic-picker-icon"><i class="fas fa-clipboard-list"></i></div>
+                            <div class="academic-picker-title-wrap"><h3 id="academicAssessmentPickerTitle">Assessments in folder</h3><p id="academicAssessmentPickerSubtitle">Select one assessment to add to this term.</p></div>
+                            <button type="button" class="academic-modal-close" data-academic-close-picker aria-label="Close"><i class="fas fa-times"></i></button>
+                        </div>
+                        <div class="academic-picker-breadcrumb" id="academicAssessmentFolderBreadcrumb"></div>
+                        <div class="academic-picker-search"><i class="fas fa-search"></i><input id="academicAssessmentSearch" type="search" placeholder="Search assessments in this folder..." autocomplete="off"></div>
+                        <div id="academicAssessmentPickerList" class="academic-picker-list"></div>
+                        <div class="academic-picker-footer academic-assessment-picker-footer"><span id="academicAssessmentPickerCount">0 assessments</span><div><button type="button" class="btn-outline" data-academic-close-picker>Cancel</button><button type="button" class="btn-primary" id="academicConfirmAssessmentSelection" disabled><i class="fas fa-check"></i> Done</button></div></div>
+                    </div>
+                </div>
             </section>
             </div>
 
@@ -10003,6 +10046,59 @@ body.dark-mode .popup-user-list { border-color:#3a3a3a; background:#242424; }
 #notifSidebarBody{padding:10px 12px 18px}.sidebar .notif-item{display:grid;grid-template-columns:10px minmax(0,1fr);align-items:start;gap:10px;padding:14px 12px;margin:0;border:0;border-bottom:1px solid #e9ebf0;border-radius:0;background:transparent}.sidebar .notif-item:last-child{border-bottom:0}.sidebar .notif-item:hover{background:#fffaf2}.sidebar .notif-item .notif-dot{margin-top:5px;width:8px;height:8px}.sidebar .notif-item .notif-text{font-size:11px;line-height:1.55;color:#515667;min-width:0}.sidebar .notif-item .notif-title{font-size:12px;font-weight:900;color:#202535;display:block;margin-bottom:4px}.sidebar .notif-item .notif-detail{display:block;overflow-wrap:anywhere}.sidebar .notif-item .notif-time{font-size:9px;color:#9a9eaa;margin-top:7px;display:block}.sidebar .notif-item[data-read="false"]{background:linear-gradient(90deg,#fffaf1,transparent 75%)}
 @media(max-width:720px){.academic-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.academic-toolbar-buttons{width:100%}.academic-toolbar-buttons button{flex:1}.academic-select-row .academic-actions{grid-column:1/-1}}
 @media(max-width:420px){.academic-grid{grid-template-columns:1fr}.academic-actions{grid-column:auto!important}.academic-toolbar-buttons{display:grid;grid-template-columns:1fr 1fr}.academic-toolbar-buttons button:first-child{grid-column:1/-1}}
+/* Folder-first assessment selection */
+.academic-picker-field{position:relative}
+.academic-picker-launch{width:100%;min-height:42px;display:flex;align-items:center;gap:10px;text-align:left;padding:10px 12px;border:1px solid #e6e8ee;border-radius:11px;background:#fbfcfe;color:#34394a;font-size:11px;font-weight:750;cursor:pointer;transition:.2s}
+.academic-picker-launch:hover{border-color:#e5a43b;background:#fffaf2}
+.academic-picker-launch>i:first-child{color:#d4952a;font-size:15px}
+.academic-picker-launch span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.academic-picker-launch>i:last-child{color:#9a9eaa;font-size:10px}
+.academic-picker-overlay{position:fixed;inset:0;z-index:12000;background:rgba(19,23,34,.58);backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px);display:flex;align-items:center;justify-content:center;padding:16px}
+.academic-picker-dialog{width:min(540px,100%);max-height:min(720px,92dvh);display:flex;flex-direction:column;overflow:hidden;background:#fff;border:1px solid rgba(255,255,255,.7);border-radius:22px;box-shadow:0 24px 80px rgba(0,0,0,.24);animation:academicPickerIn .2s ease}
+@keyframes academicPickerIn{from{opacity:0;transform:translateY(12px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+.academic-picker-header{display:flex;align-items:center;gap:11px;padding:18px 18px 14px;border-bottom:1px solid #eff0f3}
+.academic-picker-icon{width:42px;height:42px;flex:0 0 42px;border-radius:14px;display:grid;place-items:center;color:#a96b16;background:linear-gradient(145deg,#fff4df,#ffead0);font-size:17px}
+.academic-picker-title-wrap{flex:1;min-width:0}
+.academic-picker-title-wrap h3{font-size:15px;font-weight:900;color:#242938;line-height:1.3}
+.academic-picker-title-wrap p{font-size:10px;color:#858a99;margin-top:3px;line-height:1.4}
+.academic-modal-close,.academic-picker-back{width:34px;height:34px;flex:0 0 34px;border:1px solid #eceef2;border-radius:11px;background:#fff;color:#707586;cursor:pointer}
+.academic-modal-close:hover{background:#fff0ef;color:#d34a4a}
+.academic-picker-back{background:#fff8ed;color:#a96b16;border-color:#f6e2c1}
+.academic-picker-search{display:flex;align-items:center;gap:10px;margin:14px 16px 10px;padding:0 13px;border:1px solid #e8eaf0;border-radius:12px;background:#f9fafc}
+.academic-picker-search:focus-within{border-color:#e5a43b;box-shadow:0 0 0 3px #f5b04220;background:#fff}
+.academic-picker-search i{color:#a0a4b0;font-size:12px}
+.academic-picker-search input{width:100%;height:42px;border:0;outline:0;background:transparent;color:#282d3b;font-size:12px}
+.academic-picker-list{padding:2px 16px 14px;overflow:auto;min-height:130px;max-height:48dvh;-webkit-overflow-scrolling:touch}
+.academic-picker-item{width:100%;display:flex;align-items:center;gap:12px;padding:12px;border:1px solid #edf0f3;border-radius:13px;background:#fff;text-align:left;margin:0 0 8px;cursor:pointer;transition:.18s}
+.academic-picker-item:hover{border-color:#f0c77f;background:#fffaf2;transform:translateY(-1px)}
+.academic-picker-item.selected{border-color:#e6a53b;background:#fff8eb;box-shadow:0 0 0 2px #f5b04220}
+.academic-picker-item-icon{width:38px;height:38px;flex:0 0 38px;border-radius:12px;display:grid;place-items:center;background:#fff4df;color:#b9791d;font-size:15px}
+.academic-picker-item-copy{flex:1;min-width:0}
+.academic-picker-item-copy strong{display:block;font-size:12px;color:#2d3241;overflow-wrap:anywhere}
+.academic-picker-item-copy small{display:block;font-size:10px;color:#9297a4;margin-top:3px}
+.academic-picker-item-check{width:22px;height:22px;flex:0 0 22px;border:1.5px solid #d8dce4;border-radius:50%;display:grid;place-items:center;color:#fff;font-size:10px}
+.academic-picker-item.selected .academic-picker-item-check{background:#e3a03a;border-color:#e3a03a}
+.academic-picker-empty{padding:28px 12px;text-align:center;color:#9297a4;font-size:11px}
+.academic-picker-empty i{display:block;font-size:25px;color:#d5d8df;margin-bottom:8px}
+.academic-picker-footer{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;border-top:1px solid #eff0f3;background:#fcfcfd}
+.academic-picker-footer>span{font-size:10px;color:#8b90a0;font-weight:700}
+.academic-picker-footer button{padding:9px 16px;font-size:10px}
+.academic-picker-footer>div{display:flex;gap:8px}
+.academic-picker-footer button:disabled{opacity:.45;cursor:not-allowed;filter:grayscale(.4)}
+.academic-picker-breadcrumb{margin:0 16px;padding:8px 11px;border-radius:9px;background:#fff8ed;color:#9b671e;font-size:10px;font-weight:800}
+.academic-terms-management{margin-top:14px;padding:16px;border:1px solid #eceef2;border-radius:16px;background:#fff;box-shadow:var(--shadow-sm)}
+.academic-terms-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding-bottom:12px;border-bottom:1px solid #eff0f3}
+.academic-terms-heading strong{display:block;font-size:14px;color:#252a39}
+.academic-terms-heading strong i{color:#d4952a;margin-right:6px}
+.academic-terms-heading small{display:block;max-width:620px;margin-top:4px;font-size:10px;line-height:1.5;color:#858a99}
+.academic-created-terms-list{display:grid;gap:9px;margin-top:12px}
+.academic-created-term-year{padding:10px 12px;border-radius:11px;background:#fff8ed;color:#96621a;font-size:11px;font-weight:900}
+.academic-created-term-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;border:1px solid #edf0f3;border-radius:12px;background:#fff}
+.academic-created-term-row strong{display:block;font-size:12px;color:#303545}
+.academic-created-term-row small{display:block;margin-top:3px;font-size:10px;color:#9297a4}
+.academic-delete-term{border:0;border-radius:9px;padding:8px 11px;background:#fff0ef;color:#d34a4a;font-size:10px;font-weight:850;cursor:pointer;white-space:nowrap}
+.academic-delete-term:hover{background:#ffe3e1}
+@media(max-width:520px){.academic-picker-overlay{padding:8px;align-items:flex-end}.academic-picker-dialog{max-height:88dvh;border-radius:20px 20px 14px 14px}.academic-picker-list{max-height:44dvh}.academic-picker-header{padding:14px}.academic-picker-footer{padding:11px 12px}.academic-created-term-row{align-items:flex-start}.academic-created-term-row button{padding:8px}.academic-picker-title-wrap h3{font-size:14px}}
 </style>
 
     <!-- ============================================================= -->
@@ -26031,6 +26127,7 @@ window.addEventListener('hashchange', () => {
                 academicYears=Object.entries(raw).map(([year,value])=>({year,...value,terms:Object.entries(value.terms||{}).map(([id,t])=>({id,...t}))})).sort((a,b)=>Number(b.year)-Number(a.year));
                 if(!academicActiveYear && academicYears.length) academicActiveYear=String(academicYears[0].year);
                 academicRenderSelectors(); academicRenderAssignments();
+                if(document.getElementById('academicTermsManagement')?.style.display!=='none')academicRenderCreatedTerms();
             }, err=>console.error('Academic years listener:',err));
         }
         function academicRenderSelectors(){
@@ -26049,6 +26146,185 @@ window.addEventListener('hashchange', () => {
             if(label)label.textContent=term?`${academicActiveYear} · ${term.name}`:'Select an academic year and term';
             if(hint)hint.textContent=term?`Term CA maximum: ${term.caMaximum}. CA = (student marks earned ÷ total available marks) × ${term.caMaximum}. Year totals combine term CA points and weighted year assessments.`:'Term score = total marks earned ÷ total marks available × the CA maximum score set above.';
         }
+        // =====================================================================
+        // ADMIN CA: FOLDER-FIRST ASSESSMENT PICKER + CREATED TERMS PAGE
+        // These controls only choose existing assessments and manage academic
+        // term records. They do not change student assessment/submission code.
+        // =====================================================================
+        let academicPickerFolderId = null;
+        let academicPickerSelectedId = '';
+
+        const academicFolderName = id => assessmentFolders.find(f=>String(f.id)===String(id))?.name || 'Unfiled assessments';
+
+        function academicOpenFolderPicker(){
+            const modal=document.getElementById('academicFolderPickerModal');
+            const search=document.getElementById('academicFolderSearch');
+            if(!modal)return;
+            academicRenderFolderPicker();
+            modal.style.display='flex';
+            document.getElementById('academicAssessmentPickerModal').style.display='none';
+            if(search){search.value='';setTimeout(()=>search.focus(),50);}
+        }
+
+        function academicClosePickers(){
+            ['academicFolderPickerModal','academicAssessmentPickerModal'].forEach(id=>{
+                const el=document.getElementById(id);if(el)el.style.display='none';
+            });
+        }
+
+        function academicRenderFolderPicker(){
+            const list=document.getElementById('academicFolderPickerList');
+            const search=(document.getElementById('academicFolderSearch')?.value||'').trim().toLowerCase();
+            const count=document.getElementById('academicFolderPickerCount');
+            if(!list)return;
+            const folders=assessmentFolders.slice().sort((a,b)=>(Number(a.order)||0)-(Number(b.order)||0));
+            const filtered=folders.filter(f=>String(f.name||'').toLowerCase().includes(search));
+            if(count)count.textContent=`${filtered.length} ${filtered.length===1?'folder':'folders'}`;
+            const unfiledCount=assessments.filter(a=>!a.folderId).length;
+            const folderCards=filtered.map(folder=>{
+                const total=assessments.filter(a=>String(a.folderId||'')===String(folder.id)).length;
+                return `<button type="button" class="academic-picker-item" data-academic-folder="${academicSafe(folder.id)}">
+                    <span class="academic-picker-item-icon"><i class="fas fa-folder"></i></span>
+                    <span class="academic-picker-item-copy"><strong>${academicSafe(folder.name||'Untitled folder')}</strong><small>${total} ${total===1?'assessment':'assessments'}</small></span>
+                    <span class="academic-picker-item-check"><i class="fas fa-chevron-right"></i></span>
+                </button>`;
+            }).join('');
+            const unfiledCard=(!search||'unfiled assessments'.includes(search))?`<button type="button" class="academic-picker-item" data-academic-folder="__unfiled__">
+                <span class="academic-picker-item-icon"><i class="fas fa-folder-open"></i></span>
+                <span class="academic-picker-item-copy"><strong>Unfiled assessments</strong><small>${unfiledCount} ${unfiledCount===1?'assessment':'assessments'}</small></span>
+                <span class="academic-picker-item-check"><i class="fas fa-chevron-right"></i></span>
+            </button>`:'';
+            list.innerHTML=(folderCards||unfiledCard)?folderCards+unfiledCard:'<div class="academic-picker-empty"><i class="fas fa-folder-open"></i>No folders match your search.</div>';
+            list.querySelectorAll('[data-academic-folder]').forEach(btn=>btn.addEventListener('click',()=>{
+                academicPickerFolderId=btn.dataset.academicFolder;
+                academicPickerSelectedId='';
+                academicOpenAssessmentPicker();
+            }));
+        }
+
+        function academicOpenAssessmentPicker(){
+            const folderModal=document.getElementById('academicFolderPickerModal');
+            const modal=document.getElementById('academicAssessmentPickerModal');
+            const folderTitle=academicPickerFolderId==='__unfiled__'?'Unfiled assessments':academicFolderName(academicPickerFolderId);
+            if(folderModal)folderModal.style.display='none';
+            if(modal)modal.style.display='flex';
+            const title=document.getElementById('academicAssessmentPickerTitle');
+            const crumb=document.getElementById('academicAssessmentFolderBreadcrumb');
+            const search=document.getElementById('academicAssessmentSearch');
+            if(title)title.textContent=folderTitle;
+            if(crumb)crumb.innerHTML=`<i class="fas fa-folder-open"></i> &nbsp;${academicSafe(folderTitle)}`;
+            if(search){search.value='';}
+            academicRenderAssessmentPicker();
+            if(search)setTimeout(()=>search.focus(),50);
+        }
+
+        function academicRenderAssessmentPicker(){
+            const list=document.getElementById('academicAssessmentPickerList');
+            const search=(document.getElementById('academicAssessmentSearch')?.value||'').trim().toLowerCase();
+            const count=document.getElementById('academicAssessmentPickerCount');
+            const done=document.getElementById('academicConfirmAssessmentSelection');
+            if(!list)return;
+            const inFolder=assessments.filter(a=>academicPickerFolderId==='__unfiled__'?!a.folderId:String(a.folderId||'')===String(academicPickerFolderId));
+            const filtered=inFolder.filter(a=>`${a.name||''} ${a.type||''} ${a.status||''}`.toLowerCase().includes(search))
+                .sort((a,b)=>(a.name||'').localeCompare(b.name||''));
+            if(count)count.textContent=`${filtered.length} ${filtered.length===1?'assessment':'assessments'}`;
+            list.innerHTML=filtered.length?filtered.map(a=>{
+                const selected=String(academicPickerSelectedId)===String(a.id);
+                const linked=!!a.academicYear&&!!a.academicTermId;
+                return `<button type="button" class="academic-picker-item ${selected?'selected':''}" data-academic-assessment="${academicSafe(a.id)}">
+                    <span class="academic-picker-item-icon"><i class="fas fa-file-circle-check"></i></span>
+                    <span class="academic-picker-item-copy"><strong>${academicSafe(academicAssessmentTitle(a))}</strong><small>${Number(a.totalMarks)||0} marks · ${academicSafe(a.status||'draft')}${linked?' · Already linked to a term':''}</small></span>
+                    <span class="academic-picker-item-check"><i class="fas ${selected?'fa-check':'fa-circle'}"></i></span>
+                </button>`;
+            }).join(''):'<div class="academic-picker-empty"><i class="fas fa-clipboard-list"></i>No assessments found in this folder.</div>';
+            list.querySelectorAll('[data-academic-assessment]').forEach(btn=>btn.addEventListener('click',()=>{
+                academicPickerSelectedId=btn.dataset.academicAssessment;
+                academicRenderAssessmentPicker();
+            }));
+            if(done)done.disabled=!academicPickerSelectedId;
+        }
+
+        function academicConfirmAssessmentPicker(){
+            const selected=assessments.find(a=>String(a.id)===String(academicPickerSelectedId));
+            if(!selected){showToast('Select an assessment first.','error');return;}
+            const select=document.getElementById('academicAssessmentSelect');
+            if(select){
+                select.innerHTML=`<option value="">Select assessment</option><option value="${academicSafe(selected.id)}">${academicSafe(academicAssessmentTitle(selected))}</option>`;
+                select.value=selected.id;
+            }
+            const label=document.getElementById('academicSelectedAssessmentLabel');
+            if(label)label.textContent=selected.name||academicAssessmentTitle(selected);
+            academicClosePickers();
+        }
+
+        function academicRenderCreatedTerms(){
+            const box=document.getElementById('academicCreatedTermsList');if(!box)return;
+            const years=academicYears.slice().sort((a,b)=>Number(b.year)-Number(a.year));
+            if(!years.some(y=>(y.terms||[]).length)){
+                box.innerHTML='<div class="academic-picker-empty"><i class="fas fa-calendar-xmark"></i>No academic terms have been created yet.</div>';
+                return;
+            }
+            box.innerHTML=years.filter(y=>(y.terms||[]).length).map(year=>`
+                <div class="academic-created-term-year"><i class="fas fa-calendar"></i> Academic year ${academicSafe(year.year)}</div>
+                ${(year.terms||[]).map(term=>`
+                    <div class="academic-created-term-row">
+                        <div><strong>${academicSafe(term.name||'Unnamed term')}</strong><small>CA maximum: ${Number(term.caMaximum)||0} · ${Object.keys(term.assessments||{}).length} linked assessments</small></div>
+                        <button type="button" class="academic-delete-term" data-academic-delete-term="${academicSafe(year.year)}" data-academic-term-id="${academicSafe(term.id)}"><i class="fas fa-trash"></i> Delete</button>
+                    </div>`).join('')}
+            `).join('');
+            box.querySelectorAll('[data-academic-delete-term]').forEach(btn=>btn.addEventListener('click',()=>academicDeleteTerm(btn.dataset.academicDeleteTerm,btn.dataset.academicTermId)));
+        }
+
+        async function academicDeleteTerm(year,termId){
+            const yearObj=academicYears.find(y=>String(y.year)===String(year));
+            const term=yearObj?.terms?.find(t=>String(t.id)===String(termId));
+            if(!term)return;
+            const linked=Object.keys(term.assessments||{});
+            if(!confirm(`Delete "${term.name}" from academic year ${year}? This removes the term and its academic links only. The original assessments, student scripts and student records will not be deleted.`))return;
+            try{
+                const updates={};
+                updates[`academicYears/${year}/terms/${termId}`]=null;
+                linked.forEach(id=>{
+                    const a=assessments.find(item=>String(item.id)===String(id));
+                    if(a&&String(a.academicYear)===String(year)&&String(a.academicTermId)===String(termId)){
+                        ['academicYear','academicTermId','academicTermName','academicRole','academicYearWeight','academicLinkedAt'].forEach(key=>{
+                            updates[`assessments/${id}/${key}`]=null;
+                        });
+                    }
+                });
+                await update(ref(db),updates);
+                if(String(academicActiveYear)===String(year)&&String(academicActiveTerm)===String(termId)){
+                    academicActiveTerm='';
+                    const sheet=document.getElementById('academicScoreSheet');if(sheet)sheet.style.display='none';
+                }
+                showToast(`"${term.name}" deleted. Assessment scripts and student records were left unchanged.`,'success');
+                academicRenderCreatedTerms();
+                academicRenderSelectors();
+                academicRenderAssignments();
+            }catch(error){showToast('Could not delete term: '+error.message,'error');}
+        }
+
+        function academicToggleTermsPage(){
+            const panel=document.getElementById('academicTermsManagement');
+            if(!panel)return;
+            const opening=panel.style.display==='none'||!panel.style.display;
+            panel.style.display=opening?'block':'none';
+            if(opening){academicRenderCreatedTerms();panel.scrollIntoView({behavior:'smooth',block:'start'});}
+        }
+
+        document.getElementById('academicOpenFolderPicker')?.addEventListener('click',academicOpenFolderPicker);
+        document.getElementById('academicFolderSearch')?.addEventListener('input',academicRenderFolderPicker);
+        document.getElementById('academicAssessmentSearch')?.addEventListener('input',academicRenderAssessmentPicker);
+        document.getElementById('academicConfirmAssessmentSelection')?.addEventListener('click',academicConfirmAssessmentPicker);
+        document.getElementById('academicBackToFolders')?.addEventListener('click',academicOpenFolderPicker);
+        document.querySelectorAll('[data-academic-close-picker]').forEach(btn=>btn.addEventListener('click',academicClosePickers));
+        ['academicFolderPickerModal','academicAssessmentPickerModal'].forEach(id=>{
+            const modal=document.getElementById(id);
+            modal?.addEventListener('click',event=>{if(event.target===modal)academicClosePickers();});
+        });
+        document.getElementById('academicManageTermsBtn')?.addEventListener('click',academicToggleTermsPage);
+        document.getElementById('academicCloseTermsPage')?.addEventListener('click',()=>{document.getElementById('academicTermsManagement').style.display='none';});
+
         async function academicCreateTerm(){
             const year=String(document.getElementById('academicYearInput')?.value||'').trim();
             const name=String(document.getElementById('academicTermName')?.value||'').trim();
@@ -26837,3 +27113,20 @@ These are verification cases for deployment testing; they are not claims that a 
 
      END OF CHANGE-SCOPE NOTES
      ===================================================================== -->
+
+
+<!--
+UTOM ADMIN CA PICKER / TERM MANAGER CHANGE NOTES
+- Assessment selection now starts with the existing assessmentFolders records.
+- Folder and assessment lists each have independent live search fields.
+- The administrator chooses one assessment and confirms with Done.
+- The selected assessment is passed to the pre-existing academicAddAssessment()
+  function, which retains the existing assessments/{id} metadata and
+  academicYears/{year}/terms/{termId}/assessments/{id} link structure.
+- The Manage created terms page lists terms by academic year and allows a term
+  record to be deleted. It removes the selected academic term and its academic
+  metadata links only. It does not remove assessment records, assessment
+  responses, user profiles, student scripts or student-side code.
+- No student-facing HTML, JavaScript, Firebase paths or assessment submission
+  logic is modified by this addition.
+-->
