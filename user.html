@@ -13581,7 +13581,11 @@ async function loadRegistersAndAssessments(uid) {
             updateExamBadge();
             if (document.getElementById('assessmentHistoryPage').classList.contains('active-page')) {
                 updateExamBadge();
-    renderAssessmentHistory();
+                renderAssessmentHistory();
+            }
+            // Register membership controls CA visibility; refresh after every register update.
+            if (document.getElementById('caResultsPage')?.classList.contains('active-page')) {
+                renderStudentCAResults();
             }
         };
         onValue(ref(db, 'registers'), (snap) => {
@@ -21699,10 +21703,27 @@ function studentCAName() {
  */
 function studentCAHasRegisterAccess(assessment) {
     if (!assessment || !currentUser?.uid) return false;
-    const assignedRegisters = Array.isArray(assessment.registerIds)
-        ? assessment.registerIds
-        : Object.values(assessment.registerIds || {});
-    return assignedRegisters.some(registerId => userRegisterIds.has(String(registerId)));
+
+    // Keep the same access rule as Exam Hub: the student must belong to at
+    // least one register explicitly assigned to this assessment.
+    const raw = assessment.registerIds;
+    let assignedRegisters = [];
+
+    if (Array.isArray(raw)) {
+        assignedRegisters = raw;
+    } else if (raw && typeof raw === 'object') {
+        // Firebase may return register IDs as an object map instead of an array.
+        assignedRegisters = Object.entries(raw).flatMap(([key, value]) => {
+            if (value === true || value === 1) return [key];
+            if (typeof value === 'string' || typeof value === 'number') return [String(value)];
+            if (value && typeof value === 'object' && value.id != null) return [String(value.id)];
+            return [];
+        });
+    }
+
+    return assignedRegisters.some(registerId =>
+        registerId != null && userRegisterIds.has(String(registerId))
+    );
 }
 
 function studentCAProfileDetails() {
@@ -21756,6 +21777,11 @@ function studentCACollectRows() {
                     submitted: !!response
                 };
             });
+
+            // Do not expose an empty term, or a term whose assessments are all
+            // assigned to registers the signed-in student does not belong to.
+            if (!assessments.length) return;
+
             let earned = 0, available = 0;
             assessments.forEach(item => {
                 available += item.maximum;
@@ -21793,7 +21819,7 @@ function renderStudentCAResults() {
             <div class="ca-results-empty">
                 <i class="fas fa-clipboard-list"></i>
                 <h3>No continuous assessment available yet</h3>
-                <p>Your administrator or lecturer has not linked any continuous assessment to an academic term yet. When assessments are created and assigned, your scores will appear here.</p>
+                <p>No continuous assessments have been assigned to any of your class registers yet. Assessments and terms will appear here when they are linked to a register that includes you.</p>
                 <button type="button" id="studentCAViewSubmittedBtn"><i class="fas fa-file-alt"></i> View Submitted Assessments</button>
             </div>`;
         document.getElementById('studentCAViewSubmittedBtn')?.addEventListener('click', () => showPage('assessmentHistory'));
