@@ -8580,7 +8580,7 @@ body.dark-mode .popup-user-list { border-color:#3a3a3a; background:#242424; }
                 </div>
 
                 <div id="academicAssessmentPickerModal" class="academic-picker-overlay" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="academicAssessmentPickerTitle">
-                    <div class="academic-picker-dialog">
+                    <div class="academic-picker-dialog academic-assessment-picker-dialog">
                         <div class="academic-picker-header">
                             <button type="button" class="academic-picker-back" id="academicBackToFolders"><i class="fas fa-arrow-left"></i></button>
                             <div class="academic-picker-icon"><i class="fas fa-clipboard-list"></i></div>
@@ -10055,6 +10055,11 @@ body.dark-mode .popup-user-list { border-color:#3a3a3a; background:#242424; }
 .academic-picker-launch>i:last-child{color:#9a9eaa;font-size:10px}
 .academic-picker-overlay{position:fixed;inset:0;z-index:12000;background:rgba(19,23,34,.58);backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px);display:flex;align-items:center;justify-content:center;padding:16px}
 .academic-picker-dialog{width:min(540px,100%);max-height:min(720px,92dvh);display:flex;flex-direction:column;overflow:hidden;background:#fff;border:1px solid rgba(255,255,255,.7);border-radius:22px;box-shadow:0 24px 80px rgba(0,0,0,.24);animation:academicPickerIn .2s ease}
+.academic-assessment-picker-dialog{height:min(900px,96dvh);max-height:96dvh;min-height:min(720px,96dvh)}
+.academic-assessment-picker-dialog .academic-picker-list{flex:1 1 auto;min-height:260px;max-height:none}
+.academic-assessment-picker-dialog .academic-picker-search{flex:0 0 auto}
+@media(max-width:520px){.academic-assessment-picker-dialog{height:94dvh;max-height:94dvh;min-height:82dvh;border-radius:20px 20px 14px 14px}.academic-assessment-picker-dialog .academic-picker-list{min-height:0;max-height:none;flex:1 1 auto}}
+
 @keyframes academicPickerIn{from{opacity:0;transform:translateY(12px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
 .academic-picker-header{display:flex;align-items:center;gap:11px;padding:18px 18px 14px;border-bottom:1px solid #eff0f3}
 .academic-picker-icon{width:42px;height:42px;flex:0 0 42px;border-radius:14px;display:grid;place-items:center;color:#a96b16;background:linear-gradient(145deg,#fff4df,#ffead0);font-size:17px}
@@ -26326,20 +26331,30 @@ window.addEventListener('hashchange', () => {
         document.getElementById('academicCloseTermsPage')?.addEventListener('click',()=>{document.getElementById('academicTermsManagement').style.display='none';});
 
         async function academicCreateTerm(){
+            const createButton=document.getElementById('createAcademicTermBtn');
+            if(createButton?.dataset.creating==='1')return;
             const year=String(document.getElementById('academicYearInput')?.value||'').trim();
             const name=String(document.getElementById('academicTermName')?.value||'').trim();
             const caMaximum=Number(document.getElementById('academicTermWeight')?.value);
             if(!/^20\d{2}$/.test(year)||!name||!Number.isFinite(caMaximum)||caMaximum<=0){showToast('Enter a valid academic year, term name and CA maximum score.', 'error');return;}
             try{
+                if(createButton){createButton.dataset.creating='1';createButton.disabled=true;createButton.innerHTML='<i class="fas fa-spinner fa-spin"></i> Creating...';}
                 const termRef=push(ref(db,`academicYears/${year}/terms`));
                 await set(termRef,{name,caMaximum,createdAt:Date.now(),createdBy:currentAdmin?.uid||'admin',assessments:{}});
                 if(!academicYears.some(y=>String(y.year)===year))await update(ref(db,`academicYears/${year}`),{createdAt:Date.now()});
                 academicActiveYear=year;academicActiveTerm=termRef.key;
-                document.getElementById('academicTermName').value='';
+                const termNameInput=document.getElementById('academicTermName');
+                if(termNameInput)termNameInput.value='';
                 showToast(`${name} created under ${year}.`, 'success');
                 academicRenderSelectors();
+                academicRenderCreatedTerms();
             }catch(e){showToast('Could not create term: '+e.message,'error');}
+            finally{
+                if(createButton){delete createButton.dataset.creating;createButton.disabled=false;createButton.innerHTML='<i class="fas fa-plus"></i> Create term';}
+            }
         }
+        document.getElementById('createAcademicTermBtn')?.addEventListener('click',academicCreateTerm);
+
         async function academicAddAssessment(){
             const term=academicTermObject(); const id=document.getElementById('academicAssessmentSelect')?.value;
             const role=document.getElementById('academicAssessmentRole')?.value||'ca';
