@@ -6801,7 +6801,7 @@ body.dark-mode .popup-choice-btn {
    are intentionally preserved.
    ========================================================== */
 #academicAssessmentManager{border:1px solid #e4eaf2!important;border-radius:22px!important;background:#f8faff!important;padding:clamp(14px,2.5vw,24px)!important;box-shadow:0 12px 34px rgba(29,48,78,.06)!important}
-#academicAssessmentManager>.ca-simple-navigation{margin:18px 0 8px!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+#academicAssessmentManager>.ca-simple-navigation{margin:18px 0 8px!important;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
 #academicAssessmentManager .ca-main-actions .ca-simple-nav-card{position:relative;min-height:190px;padding:20px!important;border:1px solid #e2e9f2!important;border-radius:18px!important;background:linear-gradient(160deg,#fff 0%,#f8fbff 100%)!important;box-shadow:0 7px 22px rgba(30,55,90,.055)!important;overflow:hidden;transition:transform .2s ease,box-shadow .2s ease,border-color .2s ease}
 #academicAssessmentManager .ca-main-actions .ca-simple-nav-card:before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:#285b91}
 #academicAssessmentManager .ca-main-actions .ca-simple-nav-card:hover{transform:translateY(-4px);box-shadow:0 14px 30px rgba(30,55,90,.11)!important;border-color:#b9cce2!important}
@@ -8627,6 +8627,11 @@ body.dark-mode .popup-user-list { border-color:#3a3a3a; background:#242424; }
                         <strong>Find Individual CA</strong><small>Search for a student and review their individual CA result</small>
                         <span class="ca-action-arrow">Find a student <i class="fas fa-arrow-right"></i></span>
                     </button>
+                    <button type="button" class="ca-simple-nav-card ca-main-action-pdf" data-ca-page="pdf">
+                        <span class="ca-action-icon"><i class="fas fa-file-pdf"></i></span>
+                        <strong>PDF CA Download</strong><small>Print the selected term or annual CA score sheet as a PDF</small>
+                        <span class="ca-action-arrow">Open PDF downloads <i class="fas fa-arrow-right"></i></span>
+                    </button>
                 </div>
                 <div id="caSimpleContext" class="ca-simple-context">
                     <div class="ca-context-label"></div>
@@ -8637,6 +8642,7 @@ body.dark-mode .popup-user-list { border-color:#3a3a3a; background:#242424; }
                 <div id="caSimplePageScores" class="ca-simple-page" data-ca-page-panel="scores"><div class="ca-simple-page-heading"><button type="button" class="btn-outline ca-back-menu"><i class="fas fa-arrow-left"></i> CA menu</button><div><h3>CA Score Sheet</h3><p>Review the score sheet for the selected term or academic year.</p></div></div></div>
                 <div id="caSimplePageDownloads" class="ca-simple-page" data-ca-page-panel="downloads"><div class="ca-simple-page-heading"><button type="button" class="btn-outline ca-back-menu"><i class="fas fa-arrow-left"></i> CA menu</button><div><h3>Download CA</h3><p>Choose the result sheet you want to export. Downloads use the existing CA records and do not write to the database.</p></div></div><div id="utomCADownloadChoices" class="ca-download-grid"></div></div>
                 <div id="caSimplePageIndividual" class="ca-simple-page" data-ca-page-panel="individual"><div class="ca-simple-page-heading"><button type="button" class="btn-outline ca-back-menu"><i class="fas fa-arrow-left"></i> CA menu</button><div><h3>Find Individual CA</h3><p>Select the academic year and term, then search by student name, NRC or student number.</p></div></div></div>
+                <div id="caSimplePagePdf" class="ca-simple-page" data-ca-page-panel="pdf"><div class="ca-simple-page-heading"><button type="button" class="btn-outline ca-back-menu"><i class="fas fa-arrow-left"></i> CA menu</button><div><h3>PDF CA Download</h3><p>Select an academic year and term above, then create a print-ready PDF of the term or annual CA score sheet.</p></div></div><div class="ca-pdf-download-grid"><div class="ca-download-card"><span class="ca-download-icon"><i class="fas fa-file-pdf"></i></span><strong>Term CA PDF</strong><small>Prepare the selected term score sheet and use the print dialog to save it as PDF.</small><button type="button" class="btn-primary" id="utomDownloadTermPdf"><i class="fas fa-file-pdf"></i> Download Term CA PDF</button></div><div class="ca-download-card"><span class="ca-download-icon"><i class="fas fa-file-pdf"></i></span><strong>Annual CA PDF</strong><small>Prepare the complete academic-year score sheet and use the print dialog to save it as PDF.</small><button type="button" class="btn-primary" id="utomDownloadAnnualPdf"><i class="fas fa-file-pdf"></i> Download Annual CA PDF</button></div></div></div>
                 <div class="academic-grid">
                     <div class="academic-field"><label>Academic year</label><input id="academicYearInput" type="number" min="2000" max="2100" placeholder="e.g. 2026"></div>
                     <div class="academic-field"><label>Term name</label><input id="academicTermName" type="text" placeholder="e.g. Term 1"></div>
@@ -27986,9 +27992,15 @@ window.addEventListener('hashchange', () => {
 
             const termNext=makeNext('Next: Add assessments','fa-arrow-right','assessments',()=>{
                 const year=byId('academicYearSelect')?.value;
-                const term=byId('academicTermSelect')?.value;
-                if(!year||!term){
-                    showToast('Create or select an academic year and term before continuing.','error');
+                const termId=byId('academicTermSelect')?.value;
+                const selected=academicTermObject();
+                if(!year||!termId||!selected){
+                    showToast('Please create a valid academic year and term, then select both before continuing.','error');
+                    byId('academicYearSelect')?.focus();
+                    return false;
+                }
+                if(!(Number(selected.caMaximum)>0)){
+                    showToast('This term has no valid CA maximum score. Review the term setup before continuing.','error');
                     return false;
                 }
                 return true;
@@ -27996,8 +28008,16 @@ window.addEventListener('hashchange', () => {
             terms.appendChild(termNext);
 
             const addNext=makeNext('Next: Open CA score sheet','fa-arrow-right','scores',()=>{
-                if(!academicTermObject()){
-                    showToast('Select the academic year and term first.','error');
+                const selected=academicTermObject();
+                if(!selected){
+                    showToast('Select a valid academic year and term first.','error');
+                    return false;
+                }
+                const links=Object.entries(selected.assessments||{}).map(([id,value])=>({id,...value}));
+                const caLinks=links.filter(link=>link.role==='ca'&&assessments.some(item=>String(item.id)===String(link.id)));
+                if(!caLinks.length){
+                    showToast('Add at least one Continuous Assessment to this term before opening the score sheet.','error');
+                    byId('academicOpenFolderPicker')?.focus();
                     return false;
                 }
                 return true;
@@ -28015,7 +28035,7 @@ window.addEventListener('hashchange', () => {
             // removed from the home screen so the three choices stay uncluttered.
             const oldShow=academicShowSimplePage;
             academicShowSimplePage=function(page){
-                const valid=['home','terms','assessments','scores','downloads','individual'];
+                const valid=['home','terms','assessments','scores','downloads','individual','pdf'];
                 const target=valid.includes(page)?page:'home';
                 if(home)home.style.display=target==='home'?'grid':'none';
                 if(context)context.style.display=target==='home'?'none':'grid';
@@ -28052,6 +28072,93 @@ window.addEventListener('hashchange', () => {
         utomCAInstallGuidedWorkspace();
         setTimeout(utomCAInstallGuidedWorkspace,180);
         setTimeout(utomCAInstallGuidedWorkspace,650);
+
+        // Final CA navigation refinements: paired view/export controls and PDF output.
+        (function utomCAFinalNavigationAndPdf(){
+            const manager=document.getElementById('academicAssessmentManager');
+            if(!manager||manager.dataset.finalPdfReady==='1')return;
+            manager.dataset.finalPdfReady='1';
+            const byId=id=>document.getElementById(id);
+            const home=byId('caSimpleNavigation');
+            const termView=byId('viewTermScoreBtn'),yearView=byId('viewYearScoreBtn');
+            const termDownload=byId('downloadTermScoreBtn'),yearDownload=byId('downloadYearScoreBtn');
+            const scores=byId('caSimplePageScores');
+            if(scores){
+                const actionGrid=document.createElement('div');actionGrid.className='ca-view-download-grid';
+                const makePair=(name,view,download)=>{
+                    if(!view||!download)return;
+                    const pair=document.createElement('div');pair.className='ca-view-download-pair';
+                    pair.setAttribute('aria-label',name+' view and download actions');
+                    pair.innerHTML=`<strong>${name}</strong>`;
+                    pair.append(view,download);actionGrid.appendChild(pair);
+                };
+                makePair('Term CA',termView,termDownload);
+                makePair('Annual CA',yearView,yearDownload);
+                if(actionGrid.children.length)scores.insertBefore(actionGrid,scores.querySelector('#academicScoreSheet')||null);
+                [termView,yearView,termDownload,yearDownload].forEach(button=>{
+                    if(button){button.style.display='inline-flex';button.style.width='100%';button.style.justifyContent='center';}
+                });
+            }
+            const pdfPanel=byId('caSimplePagePdf');
+            const openPdf=(kind)=>{
+                const year=byId('academicYearSelect')?.value;
+                const term=academicTermObject();
+                if(!year){showToast('Select an academic year before creating a PDF.','error');return;}
+                if(kind==='term'&&!term){showToast('Select a term before creating the term CA PDF.','error');return;}
+                if(kind==='term'){
+                    const caLinks=Object.entries(term.assessments||{}).filter(([id,link])=>link.role==='ca'&&assessments.some(a=>String(a.id)===String(id)));
+                    if(!caLinks.length){showToast('This term has no linked Continuous Assessments to export.','error');return;}
+                    academicShowTermSheet();
+                }else{
+                    const yearRecord=academicYears.find(y=>String(y.year)===String(year));
+                    if(!yearRecord){showToast('The selected academic year could not be found.','error');return;}
+                    const hasCA=(yearRecord.terms||[]).some(t=>Object.entries(t.assessments||{}).some(([id,link])=>link.role==='ca'&&assessments.some(a=>String(a.id)===String(id))));
+                    if(!hasCA){showToast('This academic year has no linked term CA assessments to export.','error');return;}
+                    academicShowYearSheet();
+                }
+                const source=byId('academicScoreSheet');
+                const table=source?.innerHTML||'';
+                if(!table.trim()){showToast('The CA score sheet could not be prepared. Refresh the score sheet and try again.','error');return;}
+                const title=kind==='term'?`${year} ${term.name} Continuous Assessment`:`${year} Annual Continuous Assessment`;
+                const popup=window.open('','_blank','width=1100,height=800');
+                if(!popup){showToast('Allow pop-ups for this site to create the PDF.','error');return;}
+                popup.document.open();
+                popup.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${title.replace(/[<>&"]/g,'')}</title><style>
+                    @page{size:A4 landscape;margin:12mm}*{box-sizing:border-box}body{font-family:Arial,sans-serif;color:#172033;margin:0;padding:18px}
+                    h1{font-size:19px;text-align:center;margin:0 0 5px;font-weight:800}p.meta{text-align:center;font-size:10px;color:#596579;margin:0 0 18px}
+                    table{width:100%;border-collapse:collapse;font-size:8px;table-layout:auto}th,td{border:1px solid #697586;padding:5px 4px;text-align:center;vertical-align:middle;overflow-wrap:anywhere}
+                    thead th{background:#1e4774;color:#fff;font-weight:700}tbody tr:nth-child(even){background:#f2f5f9}
+                    .academic-year-sheet-heading{margin-bottom:12px}.academic-year-sheet-heading strong{display:block;text-align:center;font-size:16px;margin-bottom:5px}
+                    .academic-year-sheet-heading span{display:block;text-align:center;font-size:9px;color:#596579}
+                    .academic-score-table-wrap{overflow:visible!important}.academic-empty{padding:14px;text-align:center}
+                    @media print{body{padding:0}thead{display:table-header-group}tr{break-inside:avoid}}
+                </style></head><body><h1>${title.replace(/[<>&"]/g,'')}</h1><p class="meta">Generated from the UTOM Continuous Assessment records · Academic year ${year}${kind==='term'?` · ${term.name}`:''}</p>${table}<script>window.addEventListener('load',function(){setTimeout(function(){window.focus();window.print();},350);});<\/script></body></html>`);
+                popup.document.close();
+            };
+            byId('utomDownloadTermPdf')?.addEventListener('click',()=>openPdf('term'));
+            byId('utomDownloadAnnualPdf')?.addEventListener('click',()=>openPdf('annual'));
+            // Ensure the fourth navigation card is available even if an older
+            // cached markup version is served alongside this controller.
+            if(home&&!home.querySelector('[data-ca-page="pdf"]')){
+                const card=document.createElement('button');card.type='button';card.className='ca-simple-nav-card ca-main-action-pdf';card.dataset.caPage='pdf';
+                card.innerHTML='<span class="ca-action-icon"><i class="fas fa-file-pdf"></i></span><strong>PDF CA Download</strong><small>Print the selected term or annual CA score sheet as a PDF</small><span class="ca-action-arrow">Open PDF downloads <i class="fas fa-arrow-right"></i></span>';
+                card.addEventListener('click',()=>academicShowSimplePage('pdf'));home.appendChild(card);
+            }
+            const style=document.createElement('style');style.id='utomCAFinalPdfStyles';style.textContent=`
+                #academicAssessmentManager>.ca-simple-navigation{grid-template-columns:repeat(4,minmax(0,1fr))!important}
+                #academicAssessmentManager .ca-main-action-pdf:before{background:#b83232!important}
+                #academicAssessmentManager .ca-main-action-pdf .ca-action-icon{background:#ffeded;color:#b83232}
+                .ca-view-download-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:8px 0 14px}
+                .ca-view-download-pair{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0;padding:10px;border:1px solid #e2e9f2;border-radius:12px;background:#f8faff}
+                .ca-view-download-pair strong{flex:0 0 100%;font-size:12px;color:#243b58}
+                .ca-view-download-pair button{flex:1 1 45%;min-width:0;white-space:normal}
+                .ca-pdf-download-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+                .ca-pdf-download-grid .ca-download-card{min-width:0}
+                .ca-pdf-download-grid button{width:100%;justify-content:center;margin-top:8px}
+                @media(max-width:760px){#academicAssessmentManager>.ca-simple-navigation{grid-template-columns:repeat(2,minmax(0,1fr))!important}.ca-pdf-download-grid{grid-template-columns:1fr}}
+                @media(max-width:480px){#academicAssessmentManager>.ca-simple-navigation{grid-template-columns:1fr!important}.ca-view-download-grid{grid-template-columns:1fr}.ca-view-download-pair{flex-direction:column;align-items:stretch}}
+            `;document.head.appendChild(style);
+        })();
 
     </script>
 
