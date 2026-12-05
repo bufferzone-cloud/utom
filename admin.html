@@ -27131,13 +27131,40 @@ window.addEventListener('hashchange', () => {
         };
 
         async function utomCAPromptExportDetails(){
-            const institution=prompt('Enter institution name:','');
-            if(!institution||!institution.trim())return null;
-            const tva=prompt('Enter TVA number:','');
-            if(!tva||!tva.trim())return null;
-            const programmeYear=prompt('Enter programme year (e.g. Year 1 / Level III):','');
-            if(!programmeYear||!programmeYear.trim())return null;
-            return {institution:institution.trim(),tva:tva.trim(),programmeYear:programmeYear.trim(),academicYear:String(academicActiveYear)};
+            // A single styled details dialog is shared by term, annual and individual exports.
+            let modal=document.getElementById('utomCAExportDetailsModal');
+            if(!modal){
+                const style=document.createElement('style');
+                style.id='utomCAExportDetailsStyles';
+                style.textContent=`
+                .utom-ca-modal-backdrop{position:fixed;inset:0;z-index:100500;background:rgba(15,23,42,.62);display:flex;align-items:center;justify-content:center;padding:18px;}
+                .utom-ca-modal{width:min(100%,510px);background:#fff;border-radius:18px;box-shadow:0 24px 80px rgba(0,0,0,.28);overflow:hidden;color:#182033;font-family:inherit;}
+                .utom-ca-modal-head{padding:20px 22px;background:linear-gradient(135deg,#172b4d,#245b76);color:#fff;display:flex;align-items:center;gap:13px;}
+                .utom-ca-modal-head .mark{width:42px;height:42px;border-radius:13px;background:rgba(255,255,255,.15);display:grid;place-items:center;font-size:18px;}
+                .utom-ca-modal-head h3{margin:0;font-size:17px;font-weight:850}.utom-ca-modal-head p{margin:4px 0 0;font-size:11px;opacity:.82}
+                .utom-ca-modal-body{padding:20px 22px 8px;display:grid;gap:13px}.utom-ca-modal-field{display:grid;gap:6px}.utom-ca-modal-field label{font-size:11px;font-weight:800;color:#46536a}.utom-ca-modal-field input{width:100%;box-sizing:border-box;border:1px solid #d8deea;border-radius:10px;padding:12px 13px;font:inherit;font-size:13px;outline:none;background:#fbfcff}.utom-ca-modal-field input:focus{border-color:#d49a35;box-shadow:0 0 0 3px rgba(212,154,53,.14)}.utom-ca-modal-field input[readonly]{background:#f1f4f8;color:#536176}
+                .utom-ca-modal-foot{padding:14px 22px 20px;display:flex;justify-content:flex-end;gap:9px;flex-wrap:wrap}.utom-ca-modal-foot button{border:0;border-radius:10px;padding:11px 16px;font-weight:800;font-size:12px;cursor:pointer}.utom-ca-cancel{background:#edf0f5;color:#39465b}.utom-ca-submit{background:#d49a35;color:#172033}.utom-ca-modal-hint{font-size:10px;color:#7b8495;margin:0 22px 8px}`;
+                document.head.appendChild(style);
+                document.body.insertAdjacentHTML('beforeend',`<div id="utomCAExportDetailsModal" class="utom-ca-modal-backdrop" style="display:none" role="dialog" aria-modal="true" aria-labelledby="utomCAExportTitle"><div class="utom-ca-modal"><div class="utom-ca-modal-head"><div class="mark"><i class="fas fa-file-excel"></i></div><div><h3 id="utomCAExportTitle">Result sheet details</h3><p>Complete the institution details before downloading your Excel file.</p></div></div><form id="utomCAExportDetailsForm"><div class="utom-ca-modal-body"><div class="utom-ca-modal-field"><label for="utomCAExportInstitution">INSTITUTION NAME</label><input id="utomCAExportInstitution" type="text" maxlength="160" placeholder="Enter institution name" required></div><div class="utom-ca-modal-field"><label for="utomCAExportTVA">TVA NUMBER</label><input id="utomCAExportTVA" type="text" maxlength="80" placeholder="Enter TVA number" required></div><div class="utom-ca-modal-field"><label for="utomCAExportAcademicYear">ACADEMIC YEAR</label><input id="utomCAExportAcademicYear" type="text" readonly></div><div class="utom-ca-modal-field"><label for="utomCAExportProgrammeYear">PROGRAMME YEAR</label><input id="utomCAExportProgrammeYear" type="text" maxlength="100" placeholder="e.g. Year 1 / Level III" required></div></div><p class="utom-ca-modal-hint">Academic year is filled automatically from the selected CA year.</p><div class="utom-ca-modal-foot"><button type="button" class="utom-ca-cancel" id="utomCAExportCancel">Cancel</button><button type="submit" class="utom-ca-submit"><i class="fas fa-download"></i> Continue to download</button></div></form></div></div>`);
+                modal=document.getElementById('utomCAExportDetailsModal');
+            }
+            const form=document.getElementById('utomCAExportDetailsForm');
+            const institution=document.getElementById('utomCAExportInstitution');
+            const tva=document.getElementById('utomCAExportTVA');
+            const year=document.getElementById('utomCAExportAcademicYear');
+            const programmeYear=document.getElementById('utomCAExportProgrammeYear');
+            year.value=String(academicActiveYear||'');
+            modal.style.display='flex';
+            institution.focus();
+            return await new Promise(resolve=>{
+                let settled=false;
+                const finish=value=>{if(settled)return;settled=true;modal.style.display='none';form.removeEventListener('submit',submit);document.getElementById('utomCAExportCancel').removeEventListener('click',cancel);modal.removeEventListener('click',outside);document.removeEventListener('keydown',escape);resolve(value);};
+                const submit=e=>{e.preventDefault();if(!institution.value.trim()||!tva.value.trim()||!programmeYear.value.trim()){showToast('Complete all institution and programme details.','error');return;}finish({institution:institution.value.trim(),tva:tva.value.trim(),programmeYear:programmeYear.value.trim(),academicYear:String(academicActiveYear)});};
+                const cancel=()=>finish(null);
+                const outside=e=>{if(e.target===modal)cancel();};
+                const escape=e=>{if(e.key==='Escape')cancel();};
+                form.addEventListener('submit',submit);document.getElementById('utomCAExportCancel').addEventListener('click',cancel);modal.addEventListener('click',outside);document.addEventListener('keydown',escape);
+            });
         }
         academicDownloadTerm=async function(){
             const term=academicTermObject();
@@ -27213,11 +27240,72 @@ window.addEventListener('hashchange', () => {
             }catch(e){showToast(e.message||'Unable to export CA Excel.','error');}
         };
 
+        // Rebind the term-download button AFTER replacing the original handler.
+        // The original listener was registered earlier in the module and pointed
+        // at an older exporter that referenced an undefined `details` variable.
+        function utomCARebindTermDownload(){
+            const old=document.getElementById('downloadTermScoreBtn');
+            if(!old||old.dataset.utomFinalDownload==='1')return;
+            const fresh=old.cloneNode(true);fresh.dataset.utomFinalDownload='1';old.replaceWith(fresh);
+            fresh.addEventListener('click',()=>academicDownloadTerm());
+        }
+
+        function utomCAEnsureStudentLookup(){
+            const sheet=document.getElementById('academicScoreSheet');
+            if(!sheet||document.getElementById('utomCAStudentLookup'))return;
+            sheet.insertAdjacentHTML('afterend',`<section id="utomCAStudentLookup" class="form-card" style="margin-top:14px;padding:17px;border:1px solid #e2e8f0;border-radius:14px;background:#fff;">
+                <div style="display:flex;align-items:center;gap:10px;margin-bottom:7px"><i class="fas fa-user-magnifying-glass" style="font-size:19px;color:#d49a35"></i><div><h3 style="font-size:15px;font-weight:850;margin:0;color:#1c2940">Individual student CA</h3><p style="font-size:11px;color:#7b8495;margin:3px 0 0">Search students in the selected term by name, NRC or student number, review their component scores and download an individual result sheet.</p></div></div>
+                <div style="display:flex;gap:9px;flex-wrap:wrap;margin-top:13px"><input id="utomCAStudentSearch" type="search" autocomplete="off" placeholder="Search name, NRC or student number..." style="flex:1;min-width:220px;padding:11px 12px;border:1px solid #d9e0eb;border-radius:10px;font:inherit;font-size:12px"><button id="utomCAStudentSearchBtn" type="button" class="btn-primary" style="padding:10px 16px"><i class="fas fa-search"></i> Search student</button></div>
+                <div id="utomCAStudentSearchResults" style="margin-top:10px"></div><div id="utomCAIndividualResult" style="margin-top:12px"></div>
+            </section>`);
+            const input=document.getElementById('utomCAStudentSearch');
+            const search=()=>utomCASearchStudents(input.value);
+            document.getElementById('utomCAStudentSearchBtn').addEventListener('click',search);
+            input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();search();}});
+        }
+        function utomCASearchStudents(query){
+            const results=document.getElementById('utomCAStudentSearchResults');
+            const detail=document.getElementById('utomCAIndividualResult');
+            if(!results)return;
+            detail.innerHTML='';
+            const q=String(query||'').trim().toLowerCase();
+            if(!q){results.innerHTML='<p style="font-size:11px;color:#7b8495">Enter a student name, NRC or student number to search.</p>';return;}
+            const rows=academicBuildTermRows();
+            const matched=rows.filter(r=>[r.name,r.nrc,r.studentNumber].some(v=>String(v||'').toLowerCase().includes(q))).slice(0,30);
+            if(!matched.length){results.innerHTML='<p style="padding:12px;border-radius:10px;background:#fff8eb;color:#76551c;font-size:12px">No student with CA records in the selected term matched that search.</p>';return;}
+            results.innerHTML=matched.map((r,i)=>`<button type="button" data-utom-student-index="${i}" style="width:100%;display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:left;padding:11px 12px;margin:5px 0;border:1px solid #e5eaf1;border-radius:10px;background:#fff;cursor:pointer"><span><strong style="display:block;font-size:12px;color:#253149">${academicSafe(r.name)}</strong><small style="color:#758197;font-size:10px">Student No: ${academicSafe(r.studentNumber||'—')} · NRC: ${academicSafe(r.nrc||'—')}</small></span><span style="font-size:11px;font-weight:800;color:#a66e16">${Number(r.termScore||0).toFixed(2)} marks <i class="fas fa-chevron-right"></i></span></button>`).join('');
+            results.querySelectorAll('[data-utom-student-index]').forEach(btn=>btn.addEventListener('click',()=>utomCAShowIndividual(matched[Number(btn.dataset.utomStudentIndex)])));
+        }
+        function utomCAShowIndividual(row){
+            const box=document.getElementById('utomCAIndividualResult');if(!box||!row)return;
+            const term=academicTermObject();if(!term)return;
+            const components=Object.entries(term.assessments||{}).filter(([,l])=>l.role==='ca').map(([id,link])=>({id,link,assessment:assessments.find(a=>String(a.id)===String(id))})).filter(x=>x.assessment);
+            box.innerHTML=`<div style="border:1px solid #e5eaf1;border-radius:13px;overflow:hidden"><div style="padding:13px 15px;background:#f7f9fc"><strong style="font-size:13px;color:#253149">${academicSafe(row.name)}</strong><div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:5px;font-size:10px;color:#68758a"><span>Student No: ${academicSafe(row.studentNumber||'—')}</span><span>Exam No: ${academicSafe(row.examNumber||'—')}</span><span>NRC: ${academicSafe(row.nrc||'—')}</span></div></div><div style="padding:12px 14px"><table style="width:100%;border-collapse:collapse;font-size:11px"><thead><tr><th style="text-align:left;padding:8px;border-bottom:1px solid #e5eaf1">Assessment</th><th style="text-align:left;padding:8px;border-bottom:1px solid #e5eaf1">Category</th><th style="text-align:right;padding:8px;border-bottom:1px solid #e5eaf1">Score</th></tr></thead><tbody>${components.map(x=>`<tr><td style="padding:8px;border-bottom:1px solid #eef1f5">${academicSafe(academicAssessmentTitle(x.assessment))}<br><small style="color:#7b8495">${academicSafe(x.link.courseName||'')} · ${academicSafe(x.link.courseCode||'')}</small></td><td style="padding:8px;border-bottom:1px solid #eef1f5">${academicSafe(utomCAComponentTypes.find(t=>t.value===x.link.caType)?.label||'CA')}</td><td style="padding:8px;text-align:right;border-bottom:1px solid #eef1f5;font-weight:800">${Number(utomCAScore(row.assessments[x.id],x.assessment,x.link).toFixed(2))} / ${Number(x.link.caContribution)||0}</td></tr>`).join('')}</tbody><tfoot><tr><td colspan="2" style="padding:10px 8px;font-weight:850">TERM CA TOTAL</td><td style="padding:10px 8px;text-align:right;font-weight:900;color:#a66e16">${Number(row.termScore||0).toFixed(2)} / ${components.reduce((n,x)=>n+(Number(x.link.caContribution)||0),0)}</td></tr></tfoot></table><button type="button" id="utomCADownloadIndividualBtn" class="btn-primary" style="margin-top:12px;padding:10px 15px"><i class="fas fa-file-excel"></i> Download individual CA Excel</button></div></div>`;
+            document.getElementById('utomCADownloadIndividualBtn').addEventListener('click',()=>utomCADownloadIndividual(row,components,term));
+        }
+        async function utomCADownloadIndividual(row,components,term){
+            const details=await utomCAPromptExportDetails();if(!details)return;
+            try{
+                const XLSX=await academicLoadStyledXLSX();
+                const headers=['STUDENT NUMBER','SURNAME','FIRST NAME','OTHER NAMES','NRC','EXAM NUMBER',...components.map(x=>`${utomCAComponentTypes.find(t=>t.value===x.link.caType)?.label||'ASSESSMENT'} (${Number(x.link.caContribution)||0})`),'TERM TOTAL'];
+                const names=academicExportText(row.name).split(/\s+/);const surname=names.shift()||'';const first=names.shift()||'';
+                const data=[['INDIVIDUAL CONTINUOUS ASSESSMENT RESULT SHEET'],['Institution name:',details.institution],['TVA NO:',details.tva],['Academic Year:',details.academicYear],['PROGRAMME / PROGRAMME YEAR:',`${academicExportProgramme()} — ${details.programmeYear}`],headers,[row.studentNumber||'',surname,first,names.join(' '),row.nrc||'',row.examNumber||'',...components.map(x=>Number(utomCAScore(row.assessments[x.id],x.assessment,x.link).toFixed(2))),Number((Number(row.termScore)||0).toFixed(2))]];
+                const ws=XLSX.utils.aoa_to_sheet(data);const last=headers.length-1;
+                ws['!merges']=[{s:{r:0,c:0},e:{r:0,c:last}},{s:{r:1,c:1},e:{r:1,c:last}},{s:{r:2,c:1},e:{r:2,c:last}},{s:{r:3,c:1},e:{r:3,c:last}},{s:{r:4,c:1},e:{r:4,c:last}}];
+                ws['!cols']=[{wch:18},{wch:22},{wch:20},{wch:22},{wch:20},{wch:20},...components.map(()=>({wch:30})),{wch:18}];
+                const styles=academicExportStyles(XLSX);for(let c=0;c<=last;c++){const t=ws[XLSX.utils.encode_cell({r:0,c})];if(t)t.s=styles.title;for(let r=1;r<=4;r++){const m=ws[XLSX.utils.encode_cell({r,c})];if(m)m.s=c===0?styles.metaLabel:styles.metaValue;}const h=ws[XLSX.utils.encode_cell({r:5,c})];if(h)h.s=c===last?styles.total:styles.header;const v=ws[XLSX.utils.encode_cell({r:6,c})];if(v)v.s=styles.data;}
+                ws['!rows']=[{hpt:32},{hpt:23},{hpt:23},{hpt:23},{hpt:23},{hpt:42}];
+                const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Individual CA');
+                XLSX.writeFile(wb,`UTOM_${academicActiveYear}_${academicExportText(row.studentNumber||row.name).replace(/[^a-z0-9_-]/gi,'_')}_Individual_CA.xlsx`);
+                showToast('Individual student CA Excel downloaded.','success');
+            }catch(e){showToast(e.message||'Unable to download individual CA Excel.','error');}
+        }
+
         // The annual export continues to use the same workbook format and is
         // kept available, but its term component calculations use the new setup.
         function utomCARefresh(){
-            utomCAAddControls();utomCAInstallLinkHandler();
-            academicRenderAssignments();
+            utomCAAddControls();utomCAInstallLinkHandler();utomCARebindTermDownload();
+            utomCAEnsureStudentLookup();academicRenderAssignments();
         }
         setTimeout(utomCARefresh,0);
         document.getElementById('academicYearSelect')?.addEventListener('change',()=>setTimeout(utomCARefresh,0));
