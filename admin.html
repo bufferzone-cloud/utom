@@ -26434,7 +26434,12 @@ window.addEventListener('hashchange', () => {
                 const user=users.find(u=>u.uid===row.userId)||{};let earned=0,available=0;
                 ca.forEach(link=>{const ass=assessments.find(a=>a.id===link.id);const response=row.assessments[link.id];if(ass){available+=Number(ass.totalMarks)||0;if(response)earned+=Number(response.score)||0;}});
                 const termScore=available>0?(earned/available)*(Number(term.caMaximum)||0):0;
-                return {...row,name:academicStudentName(user),phone:academicPhone(user,Object.values(row.assessments)[0]),nrc:academicNrc(user,Object.values(row.assessments)[0]),examNumber:academicExamNo(user,Object.values(row.assessments)[0]),earned,available,termScore};
+                const response=Object.values(row.assessments)[0]||{};
+                const profile=typeof getUserAcademicProfile==='function'?getUserAcademicProfile(user):{};
+                return {...row,name:academicStudentName(user),phone:academicPhone(user,response),nrc:academicNrc(user,response),
+                    gender:utomCAStudentGender(user,response)||profile.gender||profile.sex||'',
+                    className:utomCAStudentClass(user,response)||profile.className||profile.classCode||profile.classCategory||'',
+                    studentNumber:utomCAStudentNumber(user),examNumber:academicExamNo(user,response),earned,available,termScore};
             }).sort((a,b)=>a.name.localeCompare(b.name));
         }
         function academicRenderAssignments(){
@@ -26525,7 +26530,10 @@ window.addEventListener('hashchange', () => {
                     extra[a.id]={name:academicAssessmentTitle(a),score:r?score:0,total:max,points,submitted:!!r,weight:Number(a.academicYearWeight)||0};
                     total+=points;
                 });
-                return {userId:uid,name:academicStudentName(user),phone:academicPhone(user),nrc:academicNrc(user),studentNumber:utomCAStudentNumber(user),examNumber:academicExamNo(user),terms,extra,total};
+                return {userId:uid,name:academicStudentName(user),phone:academicPhone(user),nrc:academicNrc(user),
+                    gender:utomCAStudentGender(user,{})||(typeof getUserAcademicProfile==='function'?(getUserAcademicProfile(user).gender||getUserAcademicProfile(user).sex):'')||'',
+                    className:utomCAStudentClass(user,{})||(typeof getUserAcademicProfile==='function'?(getUserAcademicProfile(user).className||getUserAcademicProfile(user).classCode||getUserAcademicProfile(user).classCategory):'')||'',
+                    studentNumber:utomCAStudentNumber(user),examNumber:academicExamNo(user),terms,extra,total};
             }).sort((a,b)=>a.name.localeCompare(b.name));
         }
         function academicBuildRowsForTerm(term){
@@ -26944,8 +26952,12 @@ window.addEventListener('hashchange', () => {
             u?.examNumber || u?.examNo || u?.studentExamNumber ||
             r?.studentInfo?.examNumber || r?.studentInfo?.examNo ||
             r?.examNumber || r?.examNo || '';
-        const utomCAStudentGender = (u,r) =>
-            u?.customFields?.gender || u?.gender || r?.studentInfo?.gender || r?.gender || '';
+        const utomCAStudentGender = (u,r) => {
+            const cf=u?.customFields||{};
+            const profile=typeof getUserAcademicProfile==='function'?getUserAcademicProfile(u):{};
+            return cf.gender || u?.gender || u?.sex || profile.gender || profile.sex ||
+                r?.studentInfo?.gender || r?.studentInfo?.sex || r?.gender || '';
+        };
         const utomCAStudentClass = (u,r) => {
             const cf=u?.customFields||{};
             const profile=typeof getUserAcademicProfile==='function'?getUserAcademicProfile(u):{};
@@ -27184,6 +27196,9 @@ window.addEventListener('hashchange', () => {
                 .utom-ca-modal-field label{font-size:10px;font-weight:850;letter-spacing:.55px;color:#46536a}
                 .utom-ca-modal-field input,.utom-ca-modal-field select{width:100%;box-sizing:border-box;border:1.5px solid #d8deea;border-radius:11px;padding:12px 13px;font:inherit;font-size:12px;outline:none;background:#fbfcff;color:#202b3e;min-height:43px}
                 .utom-ca-modal-field input:focus,.utom-ca-modal-field select:focus{border-color:#d49a35;box-shadow:0 0 0 3px rgba(212,154,53,.14);background:#fff}
+                .utom-ca-modal-field select{appearance:none;-webkit-appearance:none;cursor:pointer;padding-right:38px;background-color:#fbfcff;background-image:linear-gradient(45deg,transparent 50%,#7b8495 50%),linear-gradient(135deg,#7b8495 50%,transparent 50%);background-position:calc(100% - 17px) 18px,calc(100% - 12px) 18px;background-size:5px 5px,5px 5px;background-repeat:no-repeat}
+                .utom-ca-modal-field select option{background:#fff;color:#202b3e;padding:10px;font-weight:600}
+                .utom-ca-modal-field select option:checked{background:#fff1d6;color:#80520c}
                 .utom-ca-modal-field small{font-size:10px;color:#7b8495;line-height:1.4}
                 .utom-ca-modal-foot{padding:14px 23px 21px;display:flex;justify-content:flex-end;gap:9px;flex-wrap:wrap}
                 .utom-ca-modal-foot button{border:0;border-radius:11px;padding:11px 17px;font-weight:850;font-size:12px;cursor:pointer}
@@ -27191,7 +27206,7 @@ window.addEventListener('hashchange', () => {
                 .utom-ca-modal-hint{font-size:10px;color:#7b8495;margin:0 23px 8px}
                 @media(max-width:520px){.utom-ca-modal-body{grid-template-columns:1fr}.utom-ca-modal-field.full{grid-column:auto}.utom-ca-modal-head{padding:17px}.utom-ca-modal-body{padding:17px}}
                 `;document.head.appendChild(style);
-                document.body.insertAdjacentHTML('beforeend',`<div id="utomCAExportDetailsModal" class="utom-ca-modal-backdrop" style="display:none" role="dialog" aria-modal="true" aria-labelledby="utomCAExportTitle"><div class="utom-ca-modal"><div class="utom-ca-modal-head"><div class="mark"><i class="fas fa-file-excel"></i></div><div><h3 id="utomCAExportTitle">Result sheet details</h3><p>Select the intake and programme, then enter the institution details.</p></div></div><form id="utomCAExportDetailsForm"><div class="utom-ca-modal-body"><div class="utom-ca-modal-field full"><label for="utomCAExportInstitution">INSTITUTION NAME</label><input id="utomCAExportInstitution" type="text" maxlength="160" placeholder="Enter institution name" required></div><div class="utom-ca-modal-field"><label for="utomCAExportTVA">TVA NUMBER</label><input id="utomCAExportTVA" type="text" maxlength="80" placeholder="Enter TVA number" required></div><div class="utom-ca-modal-field"><label for="utomCAExportAcademicYear">ACADEMIC YEAR / INTAKE</label><select id="utomCAExportAcademicYear" required><option value="">Select intake</option></select><small>Options are loaded from Registration Setup → Intakes.</small></div><div class="utom-ca-modal-field full"><label for="utomCAExportProgramme">PROGRAMME</label><select id="utomCAExportProgramme" required><option value="">Select programme</option></select><small>Options are loaded from Registration Setup → Programs.</small></div></div><p class="utom-ca-modal-hint">Choose the intake and programme for this result sheet. They are not automatically set from the CA year selector.</p><div class="utom-ca-modal-foot"><button type="button" class="utom-ca-cancel" id="utomCAExportCancel">Cancel</button><button type="submit" class="utom-ca-submit"><i class="fas fa-download"></i> Continue to download</button></div></form></div></div>`);
+                document.body.insertAdjacentHTML('beforeend',`<div id="utomCAExportDetailsModal" class="utom-ca-modal-backdrop" style="display:none" role="dialog" aria-modal="true" aria-labelledby="utomCAExportTitle"><div class="utom-ca-modal"><div class="utom-ca-modal-head"><div class="mark"><i class="fas fa-file-excel"></i></div><div><h3 id="utomCAExportTitle">Result sheet details</h3><p>Select an intake and programme name, then enter the institution details.</p></div></div><form id="utomCAExportDetailsForm"><div class="utom-ca-modal-body"><div class="utom-ca-modal-field full"><label for="utomCAExportInstitution">INSTITUTION NAME</label><input id="utomCAExportInstitution" type="text" maxlength="160" placeholder="Enter institution name" required></div><div class="utom-ca-modal-field"><label for="utomCAExportTVA">TVA NUMBER</label><input id="utomCAExportTVA" type="text" maxlength="80" placeholder="Enter TVA number" required></div><div class="utom-ca-modal-field"><label for="utomCAExportAcademicYear">INTAKE</label><select id="utomCAExportAcademicYear" required><option value="">Select intake</option></select><small>Select an intake already configured under Registration Setup → Colleges → Intakes. No year is filled automatically.</small></div><div class="utom-ca-modal-field full"><label for="utomCAExportProgramme">PROGRAM NAME</label><select id="utomCAExportProgramme" required><option value="">Select programme</option></select><small>Select a programme already configured under Registration Setup → Colleges → Programs.</small></div></div><p class="utom-ca-modal-hint">Choose the intake and programme for this result sheet. They are not automatically set from the CA year selector.</p><div class="utom-ca-modal-foot"><button type="button" class="utom-ca-cancel" id="utomCAExportCancel">Cancel</button><button type="submit" class="utom-ca-submit"><i class="fas fa-download"></i> Continue to download</button></div></form></div></div>`);
                 modal=document.getElementById('utomCAExportDetailsModal');
             }
             const structure=await utomCALoadRegistrationStructure();
@@ -27201,8 +27216,8 @@ window.addEventListener('hashchange', () => {
             const year=document.getElementById('utomCAExportAcademicYear');
             const programme=document.getElementById('utomCAExportProgramme');
             institution.value='';tva.value='';
-            year.innerHTML='<option value="">Select intake / academic year</option>'+structure.intakes.map(x=>`<option value="${academicSafe(x.collegeId+'::'+x.intakeId)}">${academicSafe(x.name)}${x.collegeName?' · '+academicSafe(x.collegeName):''}</option>`).join('');
-            programme.innerHTML='<option value="">Select programme</option>'+structure.programs.map(x=>`<option value="${academicSafe(x.collegeId+'::'+x.programId)}">${academicSafe(x.name)}${x.code?' · '+academicSafe(x.code):''}${x.collegeName?' · '+academicSafe(x.collegeName):''}</option>`).join('');
+            year.innerHTML='<option value="">Select intake</option>'+structure.intakes.map(x=>`<option value="${academicSafe(x.collegeId+'::'+x.intakeId)}">${academicSafe(x.name)}</option>`).join('');
+            programme.innerHTML='<option value="">Select programme name</option>'+structure.programs.map(x=>`<option value="${academicSafe(x.collegeId+'::'+x.programId)}">${academicSafe(x.name)}</option>`).join('');
             if(!structure.intakes.length)year.innerHTML='<option value="">No intakes found in Registration Setup</option>';
             if(!structure.programs.length)programme.innerHTML='<option value="">No programmes found in Registration Setup</option>';
             modal.style.display='flex';
@@ -27214,7 +27229,7 @@ window.addEventListener('hashchange', () => {
                     const intake=structure.intakes.find(x=>(x.collegeId+'::'+x.intakeId)===year.value);
                     const selectedProgram=structure.programs.find(x=>(x.collegeId+'::'+x.programId)===programme.value);
                     if(!institution.value.trim()||!tva.value.trim()||!intake||!selectedProgram){showToast('Enter institution and TVA details, then select an intake and programme.','error');return;}
-                    finish({institution:institution.value.trim(),tva:tva.value.trim(),academicYear:intake.name,intakeId:intake.intakeId,collegeId:intake.collegeId,programName:selectedProgram.name,programCode:selectedProgram.code,programId:selectedProgram.programId});
+                    finish({institution:institution.value.trim(),tva:tva.value.trim(),academicYear:intake.name,intakeName:intake.name,intakeId:intake.intakeId,collegeId:intake.collegeId,programName:selectedProgram.name,programId:selectedProgram.programId});
                 };
                 const cancel=()=>finish(null);const outside=e=>{if(e.target===modal)cancel();};const escape=e=>{if(e.key==='Escape')cancel();};
                 form.addEventListener('submit',submit);document.getElementById('utomCAExportCancel').addEventListener('click',cancel);modal.addEventListener('click',outside);document.addEventListener('keydown',escape);
