@@ -28250,21 +28250,24 @@ window.addEventListener('hashchange', () => {
             const workspace=document.createElement('div');workspace.id='utomCAWorkspace';
             workspace.innerHTML=`
                 <div id="utomCAHome" class="utom-ca-home-grid">
-                    <button type="button" class="utom-ca-home-card" data-open-page="create"><span class="ico"><i class="fas fa-square-plus"></i></span><strong>Create Assessment</strong><small>Choose a college, year, programme, intake and class, then attach two existing assessments</small></button>
+                    <button type="button" class="utom-ca-home-card" data-open-page="create"><span class="ico"><i class="fas fa-square-plus"></i></span><strong>Create Assessment</strong><small>Choose a college, academic year, qualification, programme, intake, programme term and class, then attach two existing assessments</small></button>
                     <button type="button" class="utom-ca-home-card" data-open-page="manage"><span class="ico"><i class="fas fa-folder-open"></i></span><strong>Manage Existing CA</strong><small>Preview existing CA records, check member totals and delete a CA when necessary</small></button>
                     <button type="button" class="utom-ca-home-card" data-open-page="annual"><span class="ico"><i class="fas fa-file-circle-check"></i></span><strong>Annual CA Download</strong><small>Select completed term CAs for a college and programme, then preview or export the annual result</small></button>
                 </div>
                 <section id="utomCACreatePage" class="utom-ca-work-page">
-                    <div class="utom-ca-page-head"><button type="button" class="utom-ca-back" data-go-home><i class="fas fa-arrow-left"></i> CA menu</button><div><h3>Create Assessment</h3><p>Choose existing academic and registration records. The college code fills the TVA field automatically.</p></div></div>
+                    <div class="utom-ca-page-head"><button type="button" class="utom-ca-back" data-go-home><i class="fas fa-arrow-left"></i> CA menu</button><div><h3>Create Assessment</h3><p>Select the academic year, qualification, programme, intake, study mode and a term configured for that programme.</p></div></div>
                     <div class="utom-ca-step"><span>1</span> Student group and academic period</div>
                     <div class="utom-ca-form-grid">
                         <div class="utom-ca-field"><label>College</label><select id="utomCACreateCollege"><option value="">Select college</option></select></div>
                         <div class="utom-ca-field"><label>TVA / College code</label><input id="utomCACreateTVA" readonly placeholder="Auto-filled from college code"></div>
-                        <div class="utom-ca-field"><label>Academic year</label><select id="utomCACreateYear"><option value="">Select year</option></select></div>
-                        <div class="utom-ca-field"><label>Programme</label><select id="utomCACreateProgram" disabled><option value="">Select college first</option></select></div>
-                        <div class="utom-ca-field"><label>Term / Intake</label><select id="utomCACreateIntake" disabled><option value="">Select college first</option></select></div>
-                        <div class="utom-ca-field"><label>Class</label><select id="utomCACreateClass" disabled><option value="">Select programme and intake first</option></select></div>
-                        <div class="utom-ca-field full"><label>Selected class preview</label><div id="utomCACreateClassPreview" class="utom-ca-class-preview">College code + programme class code + category + intake will appear here.</div><small class="utom-ca-hint">The class label is composed from the programme code, configured category and selected intake. Student matching uses the saved college, programme, category and intake IDs.</small></div>
+                        <div class="utom-ca-field"><label>Academic year</label><select id="utomCACreateYear"><option value="">Select academic year</option></select></div>
+                        <div class="utom-ca-field"><label>Qualification</label><select id="utomCACreateQualification" disabled><option value="">Select college first</option></select></div>
+                        <div class="utom-ca-field"><label>Programme</label><select id="utomCACreateProgram" disabled><option value="">Select qualification first</option></select></div>
+                        <div class="utom-ca-field"><label>Intake</label><select id="utomCACreateIntake" disabled><option value="">Select college first</option></select></div>
+                        <div class="utom-ca-field"><label>Study mode</label><select id="utomCACreateStudyMode" disabled><option value="">Select programme first</option><option value="FULL_TIME">FULL TIME</option><option value="ODFL">ODFL</option></select><small class="utom-ca-hint">Choose the mode configured for this programme.</small></div>
+                        <div class="utom-ca-field"><label>Programme term</label><select id="utomCACreateTerm" disabled><option value="">Select study mode first</option></select><small class="utom-ca-hint">Terms and cumulative term numbers are generated from this programme's configured terms per year.</small></div>
+                        <div class="utom-ca-field"><label>Class category</label><select id="utomCACreateClass" disabled><option value="">Select programme first</option></select></div>
+                        <div class="utom-ca-field full"><label>Selected class preview</label><div id="utomCACreateClassPreview" class="utom-ca-class-preview">College code + programme code + category + intake + programme term will appear here.</div><small class="utom-ca-hint">Students are matched using college, qualification, programme, intake, study mode, programme year, term and class category.</small></div>
                     </div>
                     <div class="utom-ca-actions"><button type="button" class="utom-ca-secondary" data-go-home>Cancel</button><button type="button" class="utom-ca-primary" id="utomCAContinueToComponents">Next: Configure CA <i class="fas fa-arrow-right"></i></button></div>
                 </section>
@@ -28318,17 +28321,19 @@ window.addEventListener('hashchange', () => {
                 return registrationCache;
             }
             const colleges=()=>Object.entries(loadRegistration().colleges||{}).map(([id,c])=>({id,...(c||{})})).filter(c=>c.name||c.collegeName);
+            const qualifications=()=>Object.entries(loadRegistration().qualifications||{}).map(([id,q])=>({id,...(q||{})})).filter(q=>q.name||q.title).sort((a,b)=>(Number(a.order)||0)-(Number(b.order)||0));
             const years=()=>academicYears.slice().sort((a,b)=>Number(b.year)-Number(a.year));
             const collegeById=id=>colleges().find(c=>String(c.id)===String(id));
-            const programRows=cid=>{
-                const c=collegeById(cid);return Object.entries(c?.programs||{}).map(([id,p])=>({id,...(p||{})})).filter(p=>p.name||p.title);
-            };
-            const intakeRows=cid=>{
-                const c=collegeById(cid);return Object.entries(c?.intakes||{}).map(([id,x])=>({id,...(x||{})})).filter(x=>x.name||x.title);
-            };
+            const qualificationById=id=>qualifications().find(q=>String(q.id)===String(id));
+            const programRows=cid=>{const c=collegeById(cid);return Object.entries(c?.programs||{}).map(([id,p])=>({id,...(p||{})})).filter(p=>p.name||p.title);};
+            const intakeRows=cid=>{const c=collegeById(cid);return Object.entries(c?.intakes||{}).map(([id,x])=>({id,...(x||{})})).filter(x=>x.name||x.title);};
+            const selectedQualification=()=>qualificationById(byId('utomCACreateQualification').value);
             const selectedProgram=()=>programRows(byId('utomCACreateCollege').value).find(p=>String(p.id)===byId('utomCACreateProgram').value);
             const selectedIntake=()=>intakeRows(byId('utomCACreateCollege').value).find(x=>String(x.id)===byId('utomCACreateIntake').value);
             const selectedCategory=()=>String(byId('utomCACreateClass').value||'');
+            const selectedStudyMode=()=>String(byId('utomCACreateStudyMode').value||'').toUpperCase();
+            const parseProgramTerm=()=>{const v=String(byId('utomCACreateTerm').value||'');if(!v)return null;const a=v.split('|');if(a.length!==3)return null;return {studyMode:selectedStudyMode(),programYear:Number(a[0]),termInYear:Number(a[1]),cumulativeTerm:Number(a[2])};};
+            const selectedProgramTerm=()=>{const p=selectedProgram(),t=parseProgramTerm();if(!p||!t||!t.studyMode)return null;return {...t,termName:`${t.studyMode==='FULL_TIME'?'FULL TIME':'ODFL'} · Year ${t.programYear} · Term ${t.termInYear} (Programme Term ${t.cumulativeTerm})`};};
             const classLabel=(program,category,intake)=>`${program?.code||program?.programCode||'CLASS'}-${category} · ${intake?.name||intake?.title||'INTAKE'}`;
             const fillSelect=(el,items,placeholder,render)=>{el.innerHTML=`<option value="">${placeholder}</option>`+items.map(x=>`<option value="${academicSafe(x.id)}">${academicSafe(render(x))}</option>`).join('');};
 
@@ -28340,62 +28345,120 @@ window.addEventListener('hashchange', () => {
                 preserve(byId('utomCAAnnualCollege'),()=>fillSelect(byId('utomCAAnnualCollege'),collegeList,'Select college',c=>c.name||c.collegeName));
                 const yearList=years();
                 const yearSelects=[byId('utomCACreateYear'),byId('utomCAManageYear'),byId('utomCAAnnualYear')];
-                yearSelects.forEach((el,i)=>preserve(el,()=>{el.innerHTML=`<option value="">${i===0?'Select year':'All years'}</option>`+yearList.map(y=>`<option value="${academicSafe(y.year)}">${academicSafe(y.year)}</option>`).join('');}));
-                // If the registration listener refreshes after the user starts filling
-                // the form, rebuild the dependent options without losing valid choices.
+                yearSelects.forEach((el,i)=>preserve(el,()=>{el.innerHTML=`<option value="">${i===0?'Select academic year':'All years'}</option>`+yearList.map(y=>`<option value="${academicSafe(y.year)}">${academicSafe(y.year)}</option>`).join('');}));
                 if(byId('utomCACreateCollege').value){
-                    const oldProgram=byId('utomCACreateProgram').value,oldIntake=byId('utomCACreateIntake').value,oldClass=byId('utomCACreateClass').value;
+                    const oldQ=byId('utomCACreateQualification').value,oldProgram=byId('utomCACreateProgram').value,oldIntake=byId('utomCACreateIntake').value,oldMode=byId('utomCACreateStudyMode').value,oldTerm=byId('utomCACreateTerm').value,oldClass=byId('utomCACreateClass').value;
                     populateCreateDependents();
+                    if([...byId('utomCACreateQualification').options].some(o=>o.value===oldQ))byId('utomCACreateQualification').value=oldQ;
+                    populatePrograms();
                     if([...byId('utomCACreateProgram').options].some(o=>o.value===oldProgram))byId('utomCACreateProgram').value=oldProgram;
                     if([...byId('utomCACreateIntake').options].some(o=>o.value===oldIntake))byId('utomCACreateIntake').value=oldIntake;
-                    populateClassOptions();
-                    if([...byId('utomCACreateClass').options].some(o=>o.value===oldClass))byId('utomCACreateClass').value=oldClass;
+                    populateStudyModes();if([...byId('utomCACreateStudyMode').options].some(o=>o.value===oldMode))byId('utomCACreateStudyMode').value=oldMode;
+                    populateProgramTerms();if([...byId('utomCACreateTerm').options].some(o=>o.value===oldTerm))byId('utomCACreateTerm').value=oldTerm;
+                    populateClassOptions();if([...byId('utomCACreateClass').options].some(o=>o.value===oldClass))byId('utomCACreateClass').value=oldClass;
                     updateClassPreview();
                 }
             }
             function populateCreateDependents(){
                 const cid=byId('utomCACreateCollege').value,c=collegeById(cid);
-                byId('utomCACreateTVA').value=c?.centerCode||'';
-                const psel=byId('utomCACreateProgram'),isel=byId('utomCACreateIntake'),csel=byId('utomCACreateClass');
-                fillSelect(psel,cid?programRows(cid):[],'Select programme',p=>p.name||p.title);
-                fillSelect(isel,cid?intakeRows(cid):[],'Select intake',x=>x.name||x.title);
-                psel.disabled=!cid;isel.disabled=!cid;csel.innerHTML='<option value="">Select programme and intake first</option>';csel.disabled=true;
-                byId('utomCACreateClassPreview').textContent='College code + programme class code + category + intake will appear here.';
+                byId('utomCACreateTVA').value=c?.centerCode||c?.code||'';
+                fillSelect(byId('utomCACreateQualification'),cid?qualifications():[],'Select qualification',q=>q.name||q.title);
+                fillSelect(byId('utomCACreateIntake'),cid?intakeRows(cid):[],'Select intake',x=>x.name||x.title);
+                byId('utomCACreateQualification').disabled=!cid;
+                byId('utomCACreateIntake').disabled=!cid;
+                fillSelect(byId('utomCACreateProgram'),[],'Select qualification first',p=>p.name||p.title);
+                byId('utomCACreateProgram').disabled=true;
+                resetTermAndClass();
+                updateClassPreview();
+            }
+            function programQualificationId(p){
+                if(p?.qualificationId)return String(p.qualificationId);
+                const level=String(p?.level||'').trim().toLowerCase();
+                const match=qualifications().find(q=>String(q.name||q.title||'').trim().toLowerCase()===level);
+                return match?String(match.id):'';
+            }
+            function populatePrograms(){
+                const cid=byId('utomCACreateCollege').value,qid=byId('utomCACreateQualification').value;
+                const list=programRows(cid).filter(p=>programQualificationId(p)===String(qid));
+                fillSelect(byId('utomCACreateProgram'),list,'Select programme',p=>p.name||p.title);
+                byId('utomCACreateProgram').disabled=!(cid&&qid&&list.length);
+                resetTermAndClass();
+                if(cid&&qid&&!list.length)showToast('No programmes are assigned to this qualification in the selected college. Check the programme qualification in Registration Setup.','error');
+            }
+            function resetTermAndClass(){
+                const mode=byId('utomCACreateStudyMode');
+                mode.innerHTML='<option value="">Select programme first</option><option value="FULL_TIME">FULL TIME</option><option value="ODFL">ODFL</option>';
+                mode.value='';mode.disabled=true;
+                fillSelect(byId('utomCACreateTerm'),[],'Select study mode first',()=> '');
+                byId('utomCACreateTerm').disabled=true;
+                fillSelect(byId('utomCACreateClass'),[],'Select programme and intake first',()=> '');
+                byId('utomCACreateClass').disabled=true;
+            }
+            function programTermRows(p,mode){
+                if(!p||!mode)return [];
+                const counts=Array.isArray(p.termsPerYear?.[mode])?p.termsPerYear[mode]:[];
+                const out=[];let cumulative=0;
+                const yearCount=Math.max(Number(p.years)||0,counts.length);
+                for(let yi=0;yi<yearCount;yi++){
+                    const count=Math.max(0,Number(counts[yi])||0);
+                    for(let ti=1;ti<=count;ti++){
+                        cumulative++;
+                        out.push({studyMode:mode,programYear:yi+1,termInYear:ti,cumulativeTerm:cumulative});
+                    }
+                }
+                return out;
+            }
+            function populateStudyModes(){
+                const p=selectedProgram(),sel=byId('utomCACreateStudyMode'),old=sel.value;
+                const modes=['FULL_TIME','ODFL'].filter(mode=>programTermRows(p,mode).length>0);
+                sel.innerHTML='<option value="">Select study mode</option>'+modes.map(mode=>`<option value="${mode}">${mode==='FULL_TIME'?'FULL TIME':'ODFL'}</option>`).join('');
+                sel.disabled=!modes.length;
+                if(old&&modes.includes(old))sel.value=old;
+                populateProgramTerms();
+            }
+            function populateProgramTerms(){
+                const p=selectedProgram(),mode=selectedStudyMode(),sel=byId('utomCACreateTerm'),old=sel.value;
+                const rows=programTermRows(p,mode);
+                sel.innerHTML='<option value="">Select programme term</option>'+rows.map(t=>{
+                    const value=[t.programYear,t.termInYear,t.cumulativeTerm].join('|');
+                    return `<option value="${academicSafe(value)}">Year ${t.programYear} · Term ${t.termInYear} (Programme Term ${t.cumulativeTerm})</option>`;
+                }).join('');
+                sel.disabled=!rows.length;
+                if(old&&rows.some(t=>[t.programYear,t.termInYear,t.cumulativeTerm].join('|')===old))sel.value=old;
+                updateClassPreview();
             }
             function populateClassOptions(){
-                const p=selectedProgram(),intake=selectedIntake(),sel=byId('utomCACreateClass');
-                const previous=sel.value;
+                const p=selectedProgram(),intake=selectedIntake(),sel=byId('utomCACreateClass'),previous=sel.value;
                 const cats=Array.isArray(p?.categories)?p.categories.slice().filter(x=>x&&String(x.letter||'').trim()).sort((a,b)=>String(a.letter).localeCompare(String(b.letter))):[];
-                // Registration Setup categories are { letter, maxStudents }; they do
-                // not have an id. Use the actual letter as the option value.
                 sel.innerHTML='<option value="">Select class category</option>'+((p&&intake)?cats.map(x=>`<option value="${academicSafe(String(x.letter).trim())}">${academicSafe(classLabel(p,String(x.letter).trim(),intake))}</option>`).join(''):'');
                 sel.disabled=!(p&&intake&&cats.length);
                 if(previous&&cats.some(x=>String(x.letter).trim()===previous))sel.value=previous;
                 updateClassPreview();
             }
             function updateClassPreview(){
-                const p=selectedProgram(),intake=selectedIntake(),category=selectedCategory(),c=collegeById(byId('utomCACreateCollege').value);
-                byId('utomCACreateClassPreview').textContent=p&&intake&&category?`${c?.centerCode||''} · ${classLabel(p,category,intake)}`:'College code + programme class code + category + intake will appear here.';
+                const p=selectedProgram(),intake=selectedIntake(),category=selectedCategory(),c=collegeById(byId('utomCACreateCollege').value),term=selectedProgramTerm();
+                byId('utomCACreateClassPreview').textContent=p&&intake&&category&&term?`${c?.centerCode||''} · ${classLabel(p,category,intake)} · ${term.termName}`:'College code + qualification + programme + intake + study mode + programme term + class category will appear here.';
             }
             byId('utomCACreateCollege').addEventListener('change',populateCreateDependents);
-            byId('utomCACreateProgram').addEventListener('change',populateClassOptions);
+            byId('utomCACreateQualification').addEventListener('change',populatePrograms);
+            byId('utomCACreateProgram').addEventListener('change',()=>{populateStudyModes();populateClassOptions();});
+            byId('utomCACreateStudyMode').addEventListener('change',populateProgramTerms);
             byId('utomCACreateIntake').addEventListener('change',populateClassOptions);
+            byId('utomCACreateTerm').addEventListener('change',updateClassPreview);
             byId('utomCACreateClass').addEventListener('change',updateClassPreview);
             byId('utomCACreateYear').addEventListener('change',()=>{});
 
             function makeScopeFromCreate(){
-                const college=collegeById(byId('utomCACreateCollege').value),program=selectedProgram(),intake=selectedIntake(),category=selectedCategory(),year=String(byId('utomCACreateYear').value||'').trim();
-                // College/program codes are display metadata, not selection keys.
-                // Do not block navigation merely because an optional code is blank.
-                if(!college||!program||!intake||!category||!year)return null;
+                const college=collegeById(byId('utomCACreateCollege').value),qualification=selectedQualification(),program=selectedProgram(),intake=selectedIntake(),category=selectedCategory(),year=String(byId('utomCACreateYear').value||'').trim(),term=selectedProgramTerm();
+                if(!college||!qualification||!program||!intake||!category||!year||!term||!term.studyMode)return null;
                 const collegeCode=String(college.centerCode||college.code||college.tva||'').trim();
                 const programCode=String(program.code||program.programCode||program.classCode||'').trim();
-                return {collegeId:college.id,collegeName:college.name||college.collegeName||'',collegeCode,programId:program.id,programName:program.name||program.title||'',programCode,intakeId:intake.id,intakeName:intake.name||intake.title||'',classCategory:category,classLabel:classLabel({...program,code:programCode||'CLASS'},category,intake),year};
+                return {collegeId:college.id,collegeName:college.name||college.collegeName||'',collegeCode,qualificationId:qualification.id,qualificationName:qualification.name||qualification.title||'',programId:program.id,programName:program.name||program.title||'',programCode,intakeId:intake.id,intakeName:intake.name||intake.title||'',studyMode:term.studyMode,programYear:term.programYear,termInYear:term.termInYear,cumulativeTerm:term.cumulativeTerm,termName:term.termName,classCategory:category,classLabel:classLabel({...program,code:programCode||'CLASS'},category,intake),year};
             }
             function getUserScope(user){
                 const profile=typeof getUserAcademicProfile==='function'?getUserAcademicProfile(user):{};
                 const cf=user?.customFields||{};
-                return {collegeId:String(profile.collegeId||cf.collegeId||user?.collegeId||''),collegeName:String(profile.collegeName||cf.collegeName||user?.collegeName||''),programId:String(profile.programId||cf.programId||user?.programId||''),programName:String(profile.programName||cf.programName||user?.programName||''),intakeId:String(profile.intakeId||cf.intakeId||user?.intakeId||''),intakeName:String(profile.intakeName||cf.intakeName||user?.intakeName||''),classCategory:String(profile.classCategory||cf.category||cf.classId||user?.category||user?.classId||''),classCode:String(profile.classCode||cf.classCode||user?.classCode||'')};
+                return {collegeId:String(profile.collegeId||cf.collegeId||user?.collegeId||''),collegeName:String(profile.collegeName||cf.collegeName||user?.collegeName||''),qualificationId:String(profile.qualificationId||cf.qualificationId||user?.qualificationId||''),qualificationName:String(profile.qualificationName||cf.qualificationName||cf.qualification||user?.qualificationName||''),programId:String(profile.programId||cf.programId||user?.programId||''),programName:String(profile.programName||cf.programName||user?.programName||''),intakeId:String(profile.intakeId||cf.intakeId||user?.intakeId||''),intakeName:String(profile.intakeName||cf.intakeName||user?.intakeName||''),classCategory:String(profile.classCategory||cf.category||cf.classId||user?.category||user?.classId||''),classCode:String(profile.classCode||cf.classCode||user?.classCode||''),studyMode:String(profile.studyMode||cf.studyMode||user?.studyMode||''),programYear:String(profile.year||cf.year||user?.year||''),termInYear:String(profile.termInYear||cf.termInYear||user?.termInYear||''),cumulativeTerm:String(profile.cumulativeTerm||cf.cumulativeTerm||user?.cumulativeTerm||'')};
             }
             function matchesScope(user,scope){
                 if(!user||!scope)return false;
@@ -28404,7 +28467,11 @@ window.addEventListener('hashchange', () => {
                 const programOK=p.programId? p.programId===String(scope.programId) : p.programName.toLowerCase()===String(scope.programName||'').toLowerCase();
                 const intakeOK=p.intakeId? p.intakeId===String(scope.intakeId) : p.intakeName.toLowerCase()===String(scope.intakeName||'').toLowerCase();
                 const classOK=p.classCategory? p.classCategory.toUpperCase()===String(scope.classCategory||'').toUpperCase() : p.classCode.toUpperCase().endsWith('-'+String(scope.classCategory||'').toUpperCase());
-                return collegeOK&&programOK&&intakeOK&&classOK;
+                const qualificationOK=p.qualificationId?String(p.qualificationId)===String(scope.qualificationId):p.qualificationName.toLowerCase()===String(scope.qualificationName||'').toLowerCase();
+                const modeOK=String(p.studyMode||'').toUpperCase().replace(/\s+/g,'_')===String(scope.studyMode||'').toUpperCase().replace(/\s+/g,'_');
+                // Registration Setup captures Study Mode, but not a student's current programme year/term.
+                // The selected programme term is therefore stored on the CA record, not used to exclude students.
+                return collegeOK&&programOK&&intakeOK&&classOK&&qualificationOK&&modeOK;
             }
             function matchingUsers(scope){return users.filter(u=>matchesScope(u,scope));}
             function scopeFromTerm(term){
@@ -28469,8 +28536,11 @@ window.addEventListener('hashchange', () => {
                 const missing=[];
                 if(!byId('utomCACreateCollege').value)missing.push('college');
                 if(!byId('utomCACreateYear').value)missing.push('academic year');
+                if(!byId('utomCACreateQualification').value)missing.push('qualification');
                 if(!byId('utomCACreateProgram').value)missing.push('programme');
                 if(!byId('utomCACreateIntake').value)missing.push('intake');
+                if(!byId('utomCACreateStudyMode').value)missing.push('study mode (FULL TIME or ODFL)');
+                if(!byId('utomCACreateTerm').value)missing.push('programme term');
                 if(!byId('utomCACreateClass').value)missing.push('class category');
                 const scope=makeScopeFromCreate();
                 if(!scope){showToast('Please select: '+(missing.length?missing.join(', '):'all required fields')+'.','error');return false;}
@@ -28493,7 +28563,7 @@ window.addEventListener('hashchange', () => {
             async function saveCA(){
                 if(saveBusy)return;
                 const scope=makeScopeFromCreate();
-                if(!scope){showToast('Your college, year, programme, intake or class selection is missing.','error');showPage('create');return;}
+                if(!scope){showToast('Complete all selections: college, academic year, qualification, programme, intake, programme term and class category.','error');showPage('create');return;}
                 const total=Number(byId('utomCATotalScore').value);
                 const types=[byId('utomCAType1').value,byId('utomCAType2').value];
                 const contributions=[Number(byId('utomCAContribution1').value),Number(byId('utomCAContribution2').value)];
@@ -28517,21 +28587,21 @@ window.addEventListener('hashchange', () => {
                     if(!Array.isArray(yearObject.terms))yearObject.terms=[];
                     let term=yearObject.terms.find(t=>{
                         const s=scopeFromTerm(t);
-                        return s&&String(s.collegeId)===scope.collegeId&&String(s.programId)===scope.programId&&String(s.intakeId)===scope.intakeId&&String(s.classCategory)===scope.classCategory;
+                        return s&&String(s.collegeId)===scope.collegeId&&String(s.programId)===scope.programId&&String(s.intakeId)===scope.intakeId&&String(s.classCategory)===scope.classCategory&&String(s.studyMode)===scope.studyMode&&String(s.programYear)===String(scope.programYear)&&String(s.termInYear)===String(scope.termInYear);
                     });
                     if(term&&Object.keys(term.assessments||{}).length){showToast('A CA already exists for this college, programme, intake and class. Use Manage Existing CA to preview or delete it before creating another.','error');return;}
                     let termId=term?.id;
-                    const termData={name:scope.intakeName,caMaximum:total,scope:{...scope},createdAt:term?.createdAt||Date.now(),updatedAt:Date.now(),createdBy:currentAdmin?.uid||'admin',assessments:{}};
+                    const termData={name:scope.termName,caMaximum:total,scope:{...scope},createdAt:term?.createdAt||Date.now(),updatedAt:Date.now(),createdBy:currentAdmin?.uid||'admin',assessments:{}};
                     if(!termId){const termRef=push(ref(db,`academicYears/${year}/terms`));termId=termRef.key;await set(termRef,termData);term={id:termId,...termData};yearObject.terms.push(term);}
                     else {await update(ref(db,`academicYears/${year}/terms/${termId}`),termData);Object.assign(term,{...termData,id:termId});}
                     const updates={};
                     ids.forEach((id,index)=>{
                         const a=selected[index];
-                        const link={assessmentId:id,role:'ca',caType:types[index],courseName:scope.programName,courseCode:scope.programCode,caContribution:contributions[index],collegeId:scope.collegeId,collegeName:scope.collegeName,collegeCode:scope.collegeCode,programId:scope.programId,programName:scope.programName,intakeId:scope.intakeId,intakeName:scope.intakeName,classCategory:scope.classCategory,classLabel:scope.classLabel,year:scope.year,linkedAt:Date.now()};
+                        const link={assessmentId:id,role:'ca',caType:types[index],courseName:scope.programName,courseCode:scope.programCode,caContribution:contributions[index],collegeId:scope.collegeId,collegeName:scope.collegeName,collegeCode:scope.collegeCode,programId:scope.programId,programName:scope.programName,intakeId:scope.intakeId,intakeName:scope.intakeName,classCategory:scope.classCategory,classLabel:scope.classLabel,qualificationId:scope.qualificationId,qualificationName:scope.qualificationName,studyMode:scope.studyMode,programYear:scope.programYear,termInYear:scope.termInYear,cumulativeTerm:scope.cumulativeTerm,termName:scope.termName,year:scope.year,linkedAt:Date.now()};
                         updates[`academicYears/${year}/terms/${termId}/assessments/${id}`]=link;
                         updates[`assessments/${id}/academicYear`]=String(year);
                         updates[`assessments/${id}/academicTermId`]=termId;
-                        updates[`assessments/${id}/academicTermName`]=scope.intakeName;
+                        updates[`assessments/${id}/academicTermName`]=scope.termName;
                         updates[`assessments/${id}/academicRole`]='ca';
                         updates[`assessments/${id}/academicCAType`]=types[index];
                         updates[`assessments/${id}/academicCourseName`]=scope.programName;
@@ -28541,6 +28611,11 @@ window.addEventListener('hashchange', () => {
                         updates[`assessments/${id}/academicProgramId`]=scope.programId;
                         updates[`assessments/${id}/academicIntakeId`]=scope.intakeId;
                         updates[`assessments/${id}/academicClassCategory`]=scope.classCategory;
+                        updates[`assessments/${id}/academicQualificationId`]=scope.qualificationId;
+                        updates[`assessments/${id}/academicStudyMode`]=scope.studyMode;
+                        updates[`assessments/${id}/academicProgramYear`]=scope.programYear;
+                        updates[`assessments/${id}/academicTermInYear`]=scope.termInYear;
+                        updates[`assessments/${id}/academicCumulativeTerm`]=scope.cumulativeTerm;
                     });
                     await update(ref(db),updates);
                     term.assessments=Object.fromEntries(ids.map((id,index)=>[id,{assessmentId:id,role:'ca',caType:types[index],courseName:scope.programName,courseCode:scope.programCode,caContribution:contributions[index],...scope,linkedAt:Date.now()}]));
