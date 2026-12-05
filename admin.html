@@ -26562,7 +26562,7 @@ window.addEventListener('hashchange', () => {
             let html=`<div class="academic-year-sheet-heading"><strong>${academicSafe(academicActiveYear)} Annual Continuous Assessment Score Sheet</strong><span>Each term is shown as its own group. Every assessment column identifies the assessment title and maximum marks; term CA totals and weighted year assessments are shown separately.</span></div><div class="academic-score-table-wrap"><table><thead>${groupHead}${subHead}</thead><tbody>`;
             if(!rows.length)html+=`<tr><td colspan="${4+terms.reduce((n,t)=>n+Object.values(t.assessments||{}).filter(x=>x.role==='ca').length+1,0)+yearlyAssessmentsByTerm.reduce((n,g)=>n+g.items.length,0)+yearlyUnassigned.length+1}" class="academic-empty">No completed scripts found for this academic year.</td></tr>`;
             rows.forEach(row=>{
-                let cells=`<td>${academicSafe(row.name)}</td><td>${academicSafe(row.studentNumber)}</td><td>${academicSafe(row.examNumber)}</td><td>${academicSafe(row.phone)}</td><td>${academicSafe(row.nrc)}</td>`;
+                let cells=`<td>${academicSafe(row.name)}</td><td>${academicSafe(row.studentNumber)}</td><td>${academicSafe(row.examNumber)}</td><td>${academicSafe(row.phone)}</td><td>${academicSafe(row.nrc)}</td><td>${academicSafe(row.gender||'')}</td><td>${academicSafe(row.className||'')}</td>`;
                 terms.forEach(term=>{
                     Object.entries(term.assessments||{}).forEach(([id,link])=>{
                         if(link.role!=='ca')return;
@@ -26692,7 +26692,7 @@ window.addEventListener('hashchange', () => {
                     ['Institution name:',details.institution],
                     ['TVA NO:',details.tva],
                     ['Academic Year:',details.academicYear],
-                    ['PROGRAMME / PROGRAMME YEAR:',`${academicExportProgramme()} — ${details.programmeYear}`],
+                    ['PROGRAMME:',details.programName],
                     group,
                     headers
                 ];
@@ -26714,7 +26714,7 @@ window.addEventListener('hashchange', () => {
                 academicApplyExportLayout(XLSX,ws,{columnCount:headers.length,lastRow:data.length,groupRanges,identityColumns:7,totalColumns:[totalCol]});
                 const wb=XLSX.utils.book_new();
                 XLSX.utils.book_append_sheet(wb,ws,String(term.name||'Term CA').slice(0,31));
-                XLSX.writeFile(wb,`UTOM_${academicActiveYear}_${String(term.name||'Term').replace(/[^a-z0-9_-]/gi,'_')}_CA_Result_Sheet.xlsx`);
+                XLSX.writeFile(wb,`UTOM_${academicExportText(details.academicYear).replace(/[^a-z0-9_-]/gi,'_')}_${String(term.name||'Term').replace(/[^a-z0-9_-]/gi,'_')}_CA_Result_Sheet.xlsx`);
                 showToast('CA Excel downloaded in the college result-sheet layout. Database records were not changed.','success');
             }catch(e){showToast(e.message||'Unable to export CA Excel.','error');}
         }
@@ -26733,10 +26733,10 @@ window.addEventListener('hashchange', () => {
                         .filter(([id,link])=>link.role==='ca'&&assessments.some(a=>a.id===id))
                         .map(([id])=>assessments.find(a=>a.id===id)).filter(Boolean)
                 }));
-                const identity=['S/N','STUDENT NUMBER','SURNAME','FIRST NAME','OTHER NAMES','NRC NUMBER','EXAM NUMBER'];
+                const identity=['S/N','STUDENT NUMBER','SURNAME','FIRST NAME','OTHER NAMES','NRC NUMBER','GENDER','CLASS','EXAM NUMBER'];
                 const headers=[...identity];
                 const top=[...identity];
-                const merges=[{s:{r:5,c:0},e:{r:5,c:6}}];
+                const merges=[{s:{r:5,c:0},e:{r:5,c:8}}];
                 let col=identity.length;
                 caGroups.forEach(({term,items})=>{
                     const start=col;
@@ -26758,7 +26758,7 @@ window.addEventListener('hashchange', () => {
                     ['Institution name:',details.institution],
                     ['TVA NO:',details.tva],
                     ['Academic Year:',details.academicYear],
-                    ['PROGRAMME / PROGRAMME YEAR:',`${academicExportProgramme()} — ${details.programmeYear}`],
+                    ['PROGRAMME:',details.programName],
                     top,
                     headers
                 ];
@@ -26767,7 +26767,7 @@ window.addEventListener('hashchange', () => {
                     const surname=nameParts.shift()||'';
                     const firstName=nameParts.shift()||'';
                     const otherNames=nameParts.join(' ');
-                    const values=[index+1,r.studentNumber||'',surname,firstName,otherNames,r.nrc||'',r.examNumber||''];
+                    const values=[index+1,r.studentNumber||'',surname,firstName,otherNames,r.nrc||'',r.gender||'',r.className||'',r.examNumber||''];
                     caGroups.forEach(({term,items})=>{
                         const termData=r.terms?.[term.id];
                         items.forEach(a=>values.push(Number(termData?.assessmentScores?.[a.id]?.score)||0));
@@ -26778,15 +26778,15 @@ window.addEventListener('hashchange', () => {
                 });
                 const ws=XLSX.utils.aoa_to_sheet(data);
                 ws['!merges']=merges;
-                ws['!cols']=[{wch:8},{wch:18},{wch:22},{wch:20},{wch:22},{wch:20},{wch:20},
-                    ...Array(Math.max(0,headers.length-7)).fill({wch:30})];
+                ws['!cols']=[{wch:8},{wch:18},{wch:22},{wch:20},{wch:22},{wch:20},{wch:14},{wch:18},{wch:20},
+                    ...Array(Math.max(0,headers.length-9)).fill({wch:30})];
                 academicApplyExportLayout(XLSX,ws,{
                     columnCount:headers.length,lastRow:data.length,
-                    groupRanges:merges.filter(m=>m.s.r===5),identityColumns:7,totalColumns:[totalCol]
+                    groupRanges:merges.filter(m=>m.s.r===5),identityColumns:9,totalColumns:[totalCol]
                 });
                 const wb=XLSX.utils.book_new();
                 XLSX.utils.book_append_sheet(wb,ws,String(academicActiveYear).slice(0,31));
-                XLSX.writeFile(wb,`UTOM_${academicActiveYear}_Annual_CA_Result_Sheet.xlsx`);
+                XLSX.writeFile(wb,`UTOM_${academicExportText(details.academicYear).replace(/[^a-z0-9_-]/gi,'_')}_Annual_CA_Result_Sheet.xlsx`);
                 showToast('Annual CA Excel downloaded in the college result-sheet layout. Database records were not changed.','success');
             }catch(e){showToast(e.message||'Unable to export annual CA Excel.','error');}
         }
@@ -26944,6 +26944,20 @@ window.addEventListener('hashchange', () => {
             u?.examNumber || u?.examNo || u?.studentExamNumber ||
             r?.studentInfo?.examNumber || r?.studentInfo?.examNo ||
             r?.examNumber || r?.examNo || '';
+        const utomCAStudentGender = (u,r) =>
+            u?.customFields?.gender || u?.gender || r?.studentInfo?.gender || r?.gender || '';
+        const utomCAStudentClass = (u,r) => {
+            const cf=u?.customFields||{};
+            const profile=typeof getUserAcademicProfile==='function'?getUserAcademicProfile(u):{};
+            return profile.classCode || profile.classCategory || cf.classCode || cf.class || cf.category || cf.classCategory ||
+                u?.classCode || u?.class || u?.category || u?.classCategory ||
+                r?.studentInfo?.classCode || r?.studentInfo?.class || r?.studentInfo?.category || '';
+        };
+        const utomCAStudentProgram = (u,r) => {
+            const cf=u?.customFields||{};
+            const profile=typeof getUserAcademicProfile==='function'?getUserAcademicProfile(u):{};
+            return profile.programName || cf.programName || u?.programName || r?.studentInfo?.programName || '';
+        };
 
         // Keep student number and examination number as two different fields.
 
@@ -27071,7 +27085,7 @@ window.addEventListener('hashchange', () => {
                 });
                 const response=Object.values(row.assessments)[0];
                 return {...row,name:academicStudentName(user),phone:academicPhone(user,response),
-                    nrc:academicNrc(user,response),studentNumber:utomCAStudentNumber(user,response),
+                    nrc:academicNrc(user,response),gender:utomCAStudentGender(user,response),className:utomCAStudentClass(user,response),programName:utomCAStudentProgram(user,response),studentNumber:utomCAStudentNumber(user,response),
                     examNumber:utomCAExamNumber(user,response),termScore,
                     courseGroups:ca.map(([id,link])=>({id,link,assessment:assessments.find(a=>String(a.id)===String(id)),response:row.assessments[id]}))};
             }).sort((a,b)=>a.name.localeCompare(b.name));
@@ -27120,49 +27134,89 @@ window.addEventListener('hashchange', () => {
             const links=Object.entries(term.assessments||{}).filter(([,v])=>v.role==='ca');
             const rows=academicBuildTermRows();academicScoreRows=rows;
             const components=links.map(([id,link])=>({id,link,assessment:assessments.find(a=>String(a.id)===String(id))})).filter(x=>x.assessment);
-            let html=`<div class="academic-year-sheet-heading"><strong>${academicSafe(academicActiveYear)} · ${academicSafe(term.name)} CA Result Sheet</strong><span>Student number and exam number are shown separately. Each component contributes its configured marks to the term total.</span></div><div class="academic-score-table-wrap"><table><thead><tr><th>Student name</th><th>Student number</th><th>Exam number</th><th>Phone</th><th>NRC</th>${components.map(x=>`<th>${academicSafe(utomCAComponentTypes.find(t=>t.value===x.link.caType)?.label||'Assessment')}<br><small>${academicSafe(x.link.courseCode||'')} · ${Number(x.link.caContribution)||0} marks</small></th>`).join('')}<th>Term total / ${components.reduce((n,x)=>n+(Number(x.link.caContribution)||0),0)}</th></tr></thead><tbody>`;
-            if(!rows.length)html+=`<tr><td colspan="${6+components.length}" class="academic-empty">No completed CA assessment scripts found for this term.</td></tr>`;
+            let html=`<div class="academic-year-sheet-heading"><strong>${academicSafe(academicActiveYear)} · ${academicSafe(term.name)} CA Result Sheet</strong><span>Student number and exam number are shown separately. Each component contributes its configured marks to the term total.</span></div><div class="academic-score-table-wrap"><table><thead><tr><th>Student name</th><th>Student number</th><th>Exam number</th><th>Phone</th><th>NRC</th><th>Gender</th><th>Class</th>${components.map(x=>`<th>${academicSafe(utomCAComponentTypes.find(t=>t.value===x.link.caType)?.label||'Assessment')}<br><small>${academicSafe(x.link.courseCode||'')} · ${Number(x.link.caContribution)||0} marks</small></th>`).join('')}<th>Term total / ${components.reduce((n,x)=>n+(Number(x.link.caContribution)||0),0)}</th></tr></thead><tbody>`;
+            if(!rows.length)html+=`<tr><td colspan="${9+components.length}" class="academic-empty">No completed CA assessment scripts found for this term.</td></tr>`;
             rows.forEach(row=>{
-                html+=`<tr><td>${academicSafe(row.name)}</td><td>${academicSafe(row.studentNumber)}</td><td>${academicSafe(row.examNumber)}</td><td>${academicSafe(row.phone)}</td><td>${academicSafe(row.nrc)}</td>`;
+                html+=`<tr><td>${academicSafe(row.name)}</td><td>${academicSafe(row.studentNumber)}</td><td>${academicSafe(row.examNumber)}</td><td>${academicSafe(row.phone)}</td><td>${academicSafe(row.nrc)}</td><td>${academicSafe(row.gender||'')}</td><td>${academicSafe(row.className||'')}</td>`;
                 components.forEach(x=>html+=`<td>${Number(utomCAScore(row.assessments[x.id],x.assessment,x.link).toFixed(2))}</td>`);
                 html+=`<td><strong>${Number(row.termScore.toFixed(2))}</strong></td></tr>`;
             });
             html+='</tbody></table></div>';box.innerHTML=html;box.style.display='block';
         };
 
+        let utomCARegistrationStructure = null;
+        async function utomCALoadRegistrationStructure(){
+            if(utomCARegistrationStructure) return utomCARegistrationStructure;
+            const snap=await get(ref(db,'system/registrationSetup'));
+            const raw=snap.val()||{};
+            const colleges=raw.colleges||{};
+            const intakes=[];
+            const programs=[];
+            Object.entries(colleges).forEach(([collegeId,college])=>{
+                if(!college)return;
+                Object.entries(college.intakes||{}).forEach(([intakeId,intake])=>{
+                    if(!intake)return;
+                    intakes.push({collegeId,intakeId,name:String(intake.name||intake.title||'').trim(),collegeName:String(college.name||'').trim()});
+                });
+                Object.entries(college.programs||{}).forEach(([programId,program])=>{
+                    if(!program)return;
+                    programs.push({collegeId,programId,name:String(program.name||program.title||'').trim(),code:String(program.code||program.programCode||'').trim(),collegeName:String(college.name||'').trim(),categories:Array.isArray(program.categories)?program.categories:[]});
+                });
+            });
+            utomCARegistrationStructure={intakes:intakes.filter(x=>x.name),programs:programs.filter(x=>x.name)};
+            return utomCARegistrationStructure;
+        }
         async function utomCAPromptExportDetails(){
-            // A single styled details dialog is shared by term, annual and individual exports.
+            // The result-sheet academic year and programme are selected from
+            // Registration Setup > Colleges > Intakes / Programs. Nothing is
+            // silently preselected or copied from the CA year selector.
             let modal=document.getElementById('utomCAExportDetailsModal');
             if(!modal){
-                const style=document.createElement('style');
-                style.id='utomCAExportDetailsStyles';
+                const style=document.createElement('style');style.id='utomCAExportDetailsStyles';
                 style.textContent=`
-                .utom-ca-modal-backdrop{position:fixed;inset:0;z-index:100500;background:rgba(15,23,42,.62);display:flex;align-items:center;justify-content:center;padding:18px;}
-                .utom-ca-modal{width:min(100%,510px);background:#fff;border-radius:18px;box-shadow:0 24px 80px rgba(0,0,0,.28);overflow:hidden;color:#182033;font-family:inherit;}
-                .utom-ca-modal-head{padding:20px 22px;background:linear-gradient(135deg,#172b4d,#245b76);color:#fff;display:flex;align-items:center;gap:13px;}
-                .utom-ca-modal-head .mark{width:42px;height:42px;border-radius:13px;background:rgba(255,255,255,.15);display:grid;place-items:center;font-size:18px;}
-                .utom-ca-modal-head h3{margin:0;font-size:17px;font-weight:850}.utom-ca-modal-head p{margin:4px 0 0;font-size:11px;opacity:.82}
-                .utom-ca-modal-body{padding:20px 22px 8px;display:grid;gap:13px}.utom-ca-modal-field{display:grid;gap:6px}.utom-ca-modal-field label{font-size:11px;font-weight:800;color:#46536a}.utom-ca-modal-field input{width:100%;box-sizing:border-box;border:1px solid #d8deea;border-radius:10px;padding:12px 13px;font:inherit;font-size:13px;outline:none;background:#fbfcff}.utom-ca-modal-field input:focus{border-color:#d49a35;box-shadow:0 0 0 3px rgba(212,154,53,.14)}.utom-ca-modal-field input[readonly]{background:#f1f4f8;color:#536176}
-                .utom-ca-modal-foot{padding:14px 22px 20px;display:flex;justify-content:flex-end;gap:9px;flex-wrap:wrap}.utom-ca-modal-foot button{border:0;border-radius:10px;padding:11px 16px;font-weight:800;font-size:12px;cursor:pointer}.utom-ca-cancel{background:#edf0f5;color:#39465b}.utom-ca-submit{background:#d49a35;color:#172033}.utom-ca-modal-hint{font-size:10px;color:#7b8495;margin:0 22px 8px}`;
-                document.head.appendChild(style);
-                document.body.insertAdjacentHTML('beforeend',`<div id="utomCAExportDetailsModal" class="utom-ca-modal-backdrop" style="display:none" role="dialog" aria-modal="true" aria-labelledby="utomCAExportTitle"><div class="utom-ca-modal"><div class="utom-ca-modal-head"><div class="mark"><i class="fas fa-file-excel"></i></div><div><h3 id="utomCAExportTitle">Result sheet details</h3><p>Complete the institution details before downloading your Excel file.</p></div></div><form id="utomCAExportDetailsForm"><div class="utom-ca-modal-body"><div class="utom-ca-modal-field"><label for="utomCAExportInstitution">INSTITUTION NAME</label><input id="utomCAExportInstitution" type="text" maxlength="160" placeholder="Enter institution name" required></div><div class="utom-ca-modal-field"><label for="utomCAExportTVA">TVA NUMBER</label><input id="utomCAExportTVA" type="text" maxlength="80" placeholder="Enter TVA number" required></div><div class="utom-ca-modal-field"><label for="utomCAExportAcademicYear">ACADEMIC YEAR</label><input id="utomCAExportAcademicYear" type="text" readonly></div><div class="utom-ca-modal-field"><label for="utomCAExportProgrammeYear">PROGRAMME YEAR</label><input id="utomCAExportProgrammeYear" type="text" maxlength="100" placeholder="e.g. Year 1 / Level III" required></div></div><p class="utom-ca-modal-hint">Academic year is filled automatically from the selected CA year.</p><div class="utom-ca-modal-foot"><button type="button" class="utom-ca-cancel" id="utomCAExportCancel">Cancel</button><button type="submit" class="utom-ca-submit"><i class="fas fa-download"></i> Continue to download</button></div></form></div></div>`);
+                .utom-ca-modal-backdrop{position:fixed;inset:0;z-index:100500;background:rgba(15,23,42,.66);display:flex;align-items:center;justify-content:center;padding:18px;backdrop-filter:blur(5px)}
+                .utom-ca-modal{width:min(100%,560px);max-height:92vh;overflow:auto;background:#fff;border-radius:20px;box-shadow:0 24px 80px rgba(0,0,0,.28);color:#182033;font-family:inherit}
+                .utom-ca-modal-head{padding:21px 23px;background:linear-gradient(135deg,#172b4d,#245b76);color:#fff;display:flex;align-items:center;gap:13px}
+                .utom-ca-modal-head .mark{width:44px;height:44px;border-radius:14px;background:rgba(255,255,255,.15);display:grid;place-items:center;font-size:19px;flex-shrink:0}
+                .utom-ca-modal-head h3{margin:0;font-size:17px;font-weight:850}.utom-ca-modal-head p{margin:4px 0 0;font-size:11px;opacity:.84}
+                .utom-ca-modal-body{padding:21px 23px 10px;display:grid;grid-template-columns:1fr 1fr;gap:14px}
+                .utom-ca-modal-field{display:grid;gap:6px;min-width:0}.utom-ca-modal-field.full{grid-column:1/-1}
+                .utom-ca-modal-field label{font-size:10px;font-weight:850;letter-spacing:.55px;color:#46536a}
+                .utom-ca-modal-field input,.utom-ca-modal-field select{width:100%;box-sizing:border-box;border:1.5px solid #d8deea;border-radius:11px;padding:12px 13px;font:inherit;font-size:12px;outline:none;background:#fbfcff;color:#202b3e;min-height:43px}
+                .utom-ca-modal-field input:focus,.utom-ca-modal-field select:focus{border-color:#d49a35;box-shadow:0 0 0 3px rgba(212,154,53,.14);background:#fff}
+                .utom-ca-modal-field small{font-size:10px;color:#7b8495;line-height:1.4}
+                .utom-ca-modal-foot{padding:14px 23px 21px;display:flex;justify-content:flex-end;gap:9px;flex-wrap:wrap}
+                .utom-ca-modal-foot button{border:0;border-radius:11px;padding:11px 17px;font-weight:850;font-size:12px;cursor:pointer}
+                .utom-ca-cancel{background:#edf0f5;color:#39465b}.utom-ca-submit{background:linear-gradient(135deg,#f2bd57,#d49a35);color:#172033;box-shadow:0 4px 12px rgba(212,154,53,.2)}
+                .utom-ca-modal-hint{font-size:10px;color:#7b8495;margin:0 23px 8px}
+                @media(max-width:520px){.utom-ca-modal-body{grid-template-columns:1fr}.utom-ca-modal-field.full{grid-column:auto}.utom-ca-modal-head{padding:17px}.utom-ca-modal-body{padding:17px}}
+                `;document.head.appendChild(style);
+                document.body.insertAdjacentHTML('beforeend',`<div id="utomCAExportDetailsModal" class="utom-ca-modal-backdrop" style="display:none" role="dialog" aria-modal="true" aria-labelledby="utomCAExportTitle"><div class="utom-ca-modal"><div class="utom-ca-modal-head"><div class="mark"><i class="fas fa-file-excel"></i></div><div><h3 id="utomCAExportTitle">Result sheet details</h3><p>Select the intake and programme, then enter the institution details.</p></div></div><form id="utomCAExportDetailsForm"><div class="utom-ca-modal-body"><div class="utom-ca-modal-field full"><label for="utomCAExportInstitution">INSTITUTION NAME</label><input id="utomCAExportInstitution" type="text" maxlength="160" placeholder="Enter institution name" required></div><div class="utom-ca-modal-field"><label for="utomCAExportTVA">TVA NUMBER</label><input id="utomCAExportTVA" type="text" maxlength="80" placeholder="Enter TVA number" required></div><div class="utom-ca-modal-field"><label for="utomCAExportAcademicYear">ACADEMIC YEAR / INTAKE</label><select id="utomCAExportAcademicYear" required><option value="">Select intake</option></select><small>Options are loaded from Registration Setup → Intakes.</small></div><div class="utom-ca-modal-field full"><label for="utomCAExportProgramme">PROGRAMME</label><select id="utomCAExportProgramme" required><option value="">Select programme</option></select><small>Options are loaded from Registration Setup → Programs.</small></div></div><p class="utom-ca-modal-hint">Choose the intake and programme for this result sheet. They are not automatically set from the CA year selector.</p><div class="utom-ca-modal-foot"><button type="button" class="utom-ca-cancel" id="utomCAExportCancel">Cancel</button><button type="submit" class="utom-ca-submit"><i class="fas fa-download"></i> Continue to download</button></div></form></div></div>`);
                 modal=document.getElementById('utomCAExportDetailsModal');
             }
+            const structure=await utomCALoadRegistrationStructure();
             const form=document.getElementById('utomCAExportDetailsForm');
             const institution=document.getElementById('utomCAExportInstitution');
             const tva=document.getElementById('utomCAExportTVA');
             const year=document.getElementById('utomCAExportAcademicYear');
-            const programmeYear=document.getElementById('utomCAExportProgrammeYear');
-            year.value=String(academicActiveYear||'');
+            const programme=document.getElementById('utomCAExportProgramme');
+            institution.value='';tva.value='';
+            year.innerHTML='<option value="">Select intake / academic year</option>'+structure.intakes.map(x=>`<option value="${academicSafe(x.collegeId+'::'+x.intakeId)}">${academicSafe(x.name)}${x.collegeName?' · '+academicSafe(x.collegeName):''}</option>`).join('');
+            programme.innerHTML='<option value="">Select programme</option>'+structure.programs.map(x=>`<option value="${academicSafe(x.collegeId+'::'+x.programId)}">${academicSafe(x.name)}${x.code?' · '+academicSafe(x.code):''}${x.collegeName?' · '+academicSafe(x.collegeName):''}</option>`).join('');
+            if(!structure.intakes.length)year.innerHTML='<option value="">No intakes found in Registration Setup</option>';
+            if(!structure.programs.length)programme.innerHTML='<option value="">No programmes found in Registration Setup</option>';
             modal.style.display='flex';
-            institution.focus();
+            setTimeout(()=>institution.focus(),30);
             return await new Promise(resolve=>{
                 let settled=false;
                 const finish=value=>{if(settled)return;settled=true;modal.style.display='none';form.removeEventListener('submit',submit);document.getElementById('utomCAExportCancel').removeEventListener('click',cancel);modal.removeEventListener('click',outside);document.removeEventListener('keydown',escape);resolve(value);};
-                const submit=e=>{e.preventDefault();if(!institution.value.trim()||!tva.value.trim()||!programmeYear.value.trim()){showToast('Complete all institution and programme details.','error');return;}finish({institution:institution.value.trim(),tva:tva.value.trim(),programmeYear:programmeYear.value.trim(),academicYear:String(academicActiveYear)});};
-                const cancel=()=>finish(null);
-                const outside=e=>{if(e.target===modal)cancel();};
-                const escape=e=>{if(e.key==='Escape')cancel();};
+                const submit=e=>{e.preventDefault();
+                    const intake=structure.intakes.find(x=>(x.collegeId+'::'+x.intakeId)===year.value);
+                    const selectedProgram=structure.programs.find(x=>(x.collegeId+'::'+x.programId)===programme.value);
+                    if(!institution.value.trim()||!tva.value.trim()||!intake||!selectedProgram){showToast('Enter institution and TVA details, then select an intake and programme.','error');return;}
+                    finish({institution:institution.value.trim(),tva:tva.value.trim(),academicYear:intake.name,intakeId:intake.intakeId,collegeId:intake.collegeId,programName:selectedProgram.name,programCode:selectedProgram.code,programId:selectedProgram.programId});
+                };
+                const cancel=()=>finish(null);const outside=e=>{if(e.target===modal)cancel();};const escape=e=>{if(e.key==='Escape')cancel();};
                 form.addEventListener('submit',submit);document.getElementById('utomCAExportCancel').addEventListener('click',cancel);modal.addEventListener('click',outside);document.addEventListener('keydown',escape);
             });
         }
@@ -27177,17 +27231,17 @@ window.addEventListener('hashchange', () => {
                 const rows=academicBuildTermRows();
                 const components=links.map(([id,link])=>({id,link,assessment:assessments.find(a=>String(a.id)===String(id))}))
                     .filter(x=>x.assessment);
-                const headers=['SUBJECT CODE','S/N','SUBJECT','STUDENT NUMBER','SURNAME','FIRST NAME','OTHER NAMES','NRC','EXAM NUMBER',
+                const headers=['SUBJECT CODE','S/N','SUBJECT','STUDENT NUMBER','SURNAME','FIRST NAME','OTHER NAMES','NRC','GENDER','CLASS','EXAM NUMBER',
                     ...components.map(x=>`${utomCAComponentTypes.find(t=>t.value===x.link.caType)?.label||'ASSESSMENT'} (${Number(x.link.caContribution)||0} MARKS)`),
                     `TERM ${String(term.name||'').toUpperCase()} TOTAL OUT OF ${components.reduce((n,x)=>n+(Number(x.link.caContribution)||0),0)}`];
-                const group=['COURSE DETAILS','STUDENT DETAILS','COURSE DETAILS','STUDENT DETAILS','STUDENT DETAILS','STUDENT DETAILS','STUDENT DETAILS','STUDENT DETAILS','STUDENT DETAILS',
+                const group=['COURSE DETAILS','COURSE DETAILS','COURSE DETAILS','STUDENT DETAILS','STUDENT DETAILS','STUDENT DETAILS','STUDENT DETAILS','STUDENT DETAILS','STUDENT DETAILS','STUDENT DETAILS','STUDENT DETAILS',
                     ...components.map(()=>String(term.name||'TERM').toUpperCase()),'TERM TOTAL'];
                 const data=[
                     ['CONTINUOUS ASSESSMENT RESULT SHEET'],
                     ['Institution name:',details.institution],
                     ['TVA NO:',details.tva],
                     ['Academic Year:',details.academicYear],
-                    ['PROGRAMME / PROGRAMME YEAR:',`${academicExportProgramme()} — ${details.programmeYear}`],
+                    ['PROGRAMME:',details.programName],
                     group,headers
                 ];
                 rows.forEach((r,index)=>{
@@ -27199,7 +27253,7 @@ window.addEventListener('hashchange', () => {
                     const courseCodes=[...new Set(components.map(x=>academicExportText(x.link.courseCode)).filter(Boolean))].join(' / ');
                     const courseNames=[...new Set(components.map(x=>academicExportText(x.link.courseName)).filter(Boolean))].join(' / ');
                     const values=[courseCodes,index+1,courseNames||components.map(x=>x.assessment?.name||'').join(' / '),
-                        r.studentNumber||'',surname,firstName,otherNames,r.nrc||'',r.examNumber||''];
+                        r.studentNumber||'',surname,firstName,otherNames,r.nrc||'',r.gender||'',r.className||'',r.examNumber||''];
                     components.forEach(x=>{
                         const raw=r.assessments?.[x.id];
                         values.push(Number(utomCAScore(raw,x.assessment,x.link).toFixed(2)));
@@ -27215,11 +27269,11 @@ window.addEventListener('hashchange', () => {
                     {s:{r:2,c:1},e:{r:2,c:lastCol}},
                     {s:{r:3,c:1},e:{r:3,c:lastCol}},
                     {s:{r:4,c:1},e:{r:4,c:lastCol}},
-                     {s:{r:5,c:0},e:{r:5,c:8}},
-                    ...components.map((x,i)=>({s:{r:5,c:9+i},e:{r:5,c:9+i}}))
+                     {s:{r:5,c:0},e:{r:5,c:2}},
+                    {s:{r:5,c:3},e:{r:5,c:10}},
+                    ...components.map((x,i)=>({s:{r:5,c:11+i},e:{r:5,c:11+i}}))
                 ];
-                ws['!cols']=[{wch:16},{wch:15},{wch:34},{wch:18},{wch:20},{wch:20},{wch:22},{wch:20},
-                     {wch:20},...components.map(()=>({wch:24})),{wch:24}];
+                ws['!cols']=[{wch:16},{wch:10},{wch:34},{wch:18},{wch:20},{wch:20},{wch:22},{wch:20},{wch:14},{wch:18},{wch:20},...components.map(()=>({wch:24})),{wch:24}];
                 const styles=academicExportStyles(XLSX);
                 for(let c=0;c<=lastCol;c++){
                     const title=ws[XLSX.utils.encode_cell({r:0,c})];if(title)title.s=styles.title;
@@ -27231,7 +27285,7 @@ window.addEventListener('hashchange', () => {
                     const cell=ws[XLSX.utils.encode_cell({r,c})];if(cell)cell.s=(c===2||c===4||c===5||c===6)?styles.name:styles.data;
                 }
                 ws['!rows']=[{hpt:32},{hpt:23},{hpt:23},{hpt:23},{hpt:23},{hpt:27},{hpt:44}];
-                ws['!freeze']={xSplit:9,ySplit:7,topLeftCell:'J8',activePane:'bottomRight',state:'frozen'};
+                ws['!freeze']={xSplit:11,ySplit:7,topLeftCell:'L8',activePane:'bottomRight',state:'frozen'};
                 ws['!autofilter']={ref:`A7:${XLSX.utils.encode_col(lastCol)}${Math.max(7,data.length)}`};
                 const wb=XLSX.utils.book_new();
                 XLSX.utils.book_append_sheet(wb,ws,String(term.name||'Term CA').slice(0,31));
@@ -27280,26 +27334,36 @@ window.addEventListener('hashchange', () => {
             const box=document.getElementById('utomCAIndividualResult');if(!box||!row)return;
             const term=academicTermObject();if(!term)return;
             const components=Object.entries(term.assessments||{}).filter(([,l])=>l.role==='ca').map(([id,link])=>({id,link,assessment:assessments.find(a=>String(a.id)===String(id))})).filter(x=>x.assessment);
-            box.innerHTML=`<div style="border:1px solid #e5eaf1;border-radius:13px;overflow:hidden"><div style="padding:13px 15px;background:#f7f9fc"><strong style="font-size:13px;color:#253149">${academicSafe(row.name)}</strong><div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:5px;font-size:10px;color:#68758a"><span>Student No: ${academicSafe(row.studentNumber||'—')}</span><span>Exam No: ${academicSafe(row.examNumber||'—')}</span><span>NRC: ${academicSafe(row.nrc||'—')}</span></div></div><div style="padding:12px 14px"><table style="width:100%;border-collapse:collapse;font-size:11px"><thead><tr><th style="text-align:left;padding:8px;border-bottom:1px solid #e5eaf1">Assessment</th><th style="text-align:left;padding:8px;border-bottom:1px solid #e5eaf1">Category</th><th style="text-align:right;padding:8px;border-bottom:1px solid #e5eaf1">Score</th></tr></thead><tbody>${components.map(x=>`<tr><td style="padding:8px;border-bottom:1px solid #eef1f5">${academicSafe(academicAssessmentTitle(x.assessment))}<br><small style="color:#7b8495">${academicSafe(x.link.courseName||'')} · ${academicSafe(x.link.courseCode||'')}</small></td><td style="padding:8px;border-bottom:1px solid #eef1f5">${academicSafe(utomCAComponentTypes.find(t=>t.value===x.link.caType)?.label||'CA')}</td><td style="padding:8px;text-align:right;border-bottom:1px solid #eef1f5;font-weight:800">${Number(utomCAScore(row.assessments[x.id],x.assessment,x.link).toFixed(2))} / ${Number(x.link.caContribution)||0}</td></tr>`).join('')}</tbody><tfoot><tr><td colspan="2" style="padding:10px 8px;font-weight:850">TERM CA TOTAL</td><td style="padding:10px 8px;text-align:right;font-weight:900;color:#a66e16">${Number(row.termScore||0).toFixed(2)} / ${components.reduce((n,x)=>n+(Number(x.link.caContribution)||0),0)}</td></tr></tfoot></table><button type="button" id="utomCADownloadIndividualBtn" class="btn-primary" style="margin-top:12px;padding:10px 15px"><i class="fas fa-file-excel"></i> Download individual CA Excel</button></div></div>`;
+            box.innerHTML=`<div style="border:1px solid #e5eaf1;border-radius:13px;overflow:hidden"><div style="padding:13px 15px;background:#f7f9fc"><strong style="font-size:13px;color:#253149">${academicSafe(row.name)}</strong><div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:5px;font-size:10px;color:#68758a"><span>Student No: ${academicSafe(row.studentNumber||'—')}</span><span>Exam No: ${academicSafe(row.examNumber||'—')}</span><span>NRC: ${academicSafe(row.nrc||'—')}</span><span>Gender: ${academicSafe(row.gender||'—')}</span><span>Class: ${academicSafe(row.className||'—')}</span></div></div><div style="padding:12px 14px"><table style="width:100%;border-collapse:collapse;font-size:11px"><thead><tr><th style="text-align:left;padding:8px;border-bottom:1px solid #e5eaf1">Assessment</th><th style="text-align:left;padding:8px;border-bottom:1px solid #e5eaf1">Category</th><th style="text-align:right;padding:8px;border-bottom:1px solid #e5eaf1">Score</th></tr></thead><tbody>${components.map(x=>`<tr><td style="padding:8px;border-bottom:1px solid #eef1f5">${academicSafe(academicAssessmentTitle(x.assessment))}<br><small style="color:#7b8495">${academicSafe(x.link.courseName||'')} · ${academicSafe(x.link.courseCode||'')}</small></td><td style="padding:8px;border-bottom:1px solid #eef1f5">${academicSafe(utomCAComponentTypes.find(t=>t.value===x.link.caType)?.label||'CA')}</td><td style="padding:8px;text-align:right;border-bottom:1px solid #eef1f5;font-weight:800">${Number(utomCAScore(row.assessments[x.id],x.assessment,x.link).toFixed(2))} / ${Number(x.link.caContribution)||0}</td></tr>`).join('')}</tbody><tfoot><tr><td colspan="2" style="padding:10px 8px;font-weight:850">TERM CA TOTAL</td><td style="padding:10px 8px;text-align:right;font-weight:900;color:#a66e16">${Number(row.termScore||0).toFixed(2)} / ${components.reduce((n,x)=>n+(Number(x.link.caContribution)||0),0)}</td></tr></tfoot></table><button type="button" id="utomCADownloadIndividualBtn" class="btn-primary" style="margin-top:12px;padding:10px 15px"><i class="fas fa-file-excel"></i> Download individual CA Excel</button></div></div>`;
             document.getElementById('utomCADownloadIndividualBtn').addEventListener('click',()=>utomCADownloadIndividual(row,components,term));
         }
         async function utomCADownloadIndividual(row,components,term){
             const details=await utomCAPromptExportDetails();if(!details)return;
             try{
                 const XLSX=await academicLoadStyledXLSX();
-                const headers=['STUDENT NUMBER','SURNAME','FIRST NAME','OTHER NAMES','NRC','EXAM NUMBER',...components.map(x=>`${utomCAComponentTypes.find(t=>t.value===x.link.caType)?.label||'ASSESSMENT'} (${Number(x.link.caContribution)||0})`),'TERM TOTAL'];
+                const headers=['STUDENT NUMBER','SURNAME','FIRST NAME','OTHER NAMES','NRC','GENDER','CLASS','EXAM NUMBER',...components.map(x=>`${utomCAComponentTypes.find(t=>t.value===x.link.caType)?.label||'ASSESSMENT'} (${Number(x.link.caContribution)||0})`),'TERM TOTAL'];
                 const names=academicExportText(row.name).split(/\s+/);const surname=names.shift()||'';const first=names.shift()||'';
-                const data=[['INDIVIDUAL CONTINUOUS ASSESSMENT RESULT SHEET'],['Institution name:',details.institution],['TVA NO:',details.tva],['Academic Year:',details.academicYear],['PROGRAMME / PROGRAMME YEAR:',`${academicExportProgramme()} — ${details.programmeYear}`],headers,[row.studentNumber||'',surname,first,names.join(' '),row.nrc||'',row.examNumber||'',...components.map(x=>Number(utomCAScore(row.assessments[x.id],x.assessment,x.link).toFixed(2))),Number((Number(row.termScore)||0).toFixed(2))]];
+                const data=[['INDIVIDUAL CONTINUOUS ASSESSMENT RESULT SHEET'],['Institution name:',details.institution],['TVA NO:',details.tva],['Academic Year:',details.academicYear],['PROGRAMME:',details.programName],headers,[row.studentNumber||'',surname,first,names.join(' '),row.nrc||'',row.gender||'',row.className||'',row.examNumber||'',...components.map(x=>Number(utomCAScore(row.assessments[x.id],x.assessment,x.link).toFixed(2))),Number((Number(row.termScore)||0).toFixed(2))]];
                 const ws=XLSX.utils.aoa_to_sheet(data);const last=headers.length-1;
                 ws['!merges']=[{s:{r:0,c:0},e:{r:0,c:last}},{s:{r:1,c:1},e:{r:1,c:last}},{s:{r:2,c:1},e:{r:2,c:last}},{s:{r:3,c:1},e:{r:3,c:last}},{s:{r:4,c:1},e:{r:4,c:last}}];
-                ws['!cols']=[{wch:18},{wch:22},{wch:20},{wch:22},{wch:20},{wch:20},...components.map(()=>({wch:30})),{wch:18}];
+                ws['!cols']=[{wch:18},{wch:22},{wch:20},{wch:22},{wch:20},{wch:14},{wch:18},{wch:20},...components.map(()=>({wch:30})),{wch:18}];
                 const styles=academicExportStyles(XLSX);for(let c=0;c<=last;c++){const t=ws[XLSX.utils.encode_cell({r:0,c})];if(t)t.s=styles.title;for(let r=1;r<=4;r++){const m=ws[XLSX.utils.encode_cell({r,c})];if(m)m.s=c===0?styles.metaLabel:styles.metaValue;}const h=ws[XLSX.utils.encode_cell({r:5,c})];if(h)h.s=c===last?styles.total:styles.header;const v=ws[XLSX.utils.encode_cell({r:6,c})];if(v)v.s=styles.data;}
                 ws['!rows']=[{hpt:32},{hpt:23},{hpt:23},{hpt:23},{hpt:23},{hpt:42}];
                 const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Individual CA');
-                XLSX.writeFile(wb,`UTOM_${academicActiveYear}_${academicExportText(row.studentNumber||row.name).replace(/[^a-z0-9_-]/gi,'_')}_Individual_CA.xlsx`);
+                XLSX.writeFile(wb,`UTOM_${academicExportText(details.academicYear).replace(/[^a-z0-9_-]/gi,'_')}_${academicExportText(row.studentNumber||row.name).replace(/[^a-z0-9_-]/gi,'_')}_Individual_CA.xlsx`);
                 showToast('Individual student CA Excel downloaded.','success');
             }catch(e){showToast(e.message||'Unable to download individual CA Excel.','error');}
         }
+
+        // Add registration-derived gender and class to annual rows as well.
+        const utomCAOriginalAnnualRows=academicYearRows;
+        academicYearRows=function(){
+            return utomCAOriginalAnnualRows().map(row=>{
+                const user=users.find(u=>String(u.uid)===String(row.userId))||{};
+                const response=Object.values(row.terms||{}).flatMap(t=>Object.values(t.assessmentScores||{})).find(x=>x&&x.submitted)||null;
+                return {...row,gender:utomCAStudentGender(user,response),className:utomCAStudentClass(user,response)};
+            });
+        };
 
         // The annual export continues to use the same workbook format and is
         // kept available, but its term component calculations use the new setup.
