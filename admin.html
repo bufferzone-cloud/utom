@@ -26585,86 +26585,225 @@ window.addEventListener('hashchange', () => {
             await new Promise((resolve,reject)=>{const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';sc.onload=resolve;sc.onerror=()=>reject(new Error('Excel export library could not be loaded. Check your internet connection.'));document.head.appendChild(sc);});
             return window.XLSX;
         }
-        async function academicDownloadTerm(){
-            const term=academicTermObject();if(!term){showToast('Select a term first.','error');return;}
-            try{
-                const XLSX=await academicLoadXLSX();const rows=academicBuildTermRows();
-                const links=Object.entries(term.assessments||{}).filter(([,v])=>v.role==='ca');
-                const ca=links.map(([id])=>assessments.find(a=>a.id===id)).filter(Boolean);
-                const headers=['Student Name','Student Phone Number','NRC Number','Student Exam Number',...ca.map(a=>`${academicAssessmentTitle(a)} — Score / ${Number(a.totalMarks)||0}`),'Total Term CA Score'];
-                const data=[['ACADEMIC YEAR',academicActiveYear],['TERM',term.name],['CONTINUOUS ASSESSMENT MAXIMUM',Number(term.caMaximum)||0],[],headers];
-                rows.forEach(r=>data.push([r.name,r.phone,r.nrc,r.examNumber,...ca.map(a=>r.assessments[a.id]?Number(r.assessments[a.id].score)||0:0),Number(r.termScore.toFixed(2))]));
-                const wb=XLSX.utils.book_new();const ws=XLSX.utils.aoa_to_sheet(data);
-                ws['!cols']=[{wch:26},{wch:20},{wch:20},{wch:22},...ca.map(()=>({wch:34})),{wch:22}];
-                ws['!autofilter']={ref:`A5:${XLSX.utils.encode_col(headers.length-1)}${Math.max(5,data.length)}`};
-                XLSX.utils.book_append_sheet(wb,ws,String(term.name||'Term 1').slice(0,31));
-                XLSX.writeFile(wb,`UTOM_${academicActiveYear}_${String(term.name).replace(/[^a-z0-9_-]/gi,'_')}_CA_Scores.xlsx`);
-                showToast('Term Excel downloaded with NRC, student exam number and assessment scores.','success');
-            }catch(e){showToast(e.message,'error');}
+        /*
+         * UTOM CA EXCEL TEMPLATE
+         * The export layer below is deliberately read-only. It consumes the same
+         * academicBuildTermRows() and academicYearRows() results as the existing
+         * score sheet and does not write, rename, migrate or otherwise modify any
+         * Firebase/database records.
+         *
+         * Layout follows the supplied Northern Technical College CA result-sheet:
+         * institutional heading, academic year, programme, grouped term headings,
+         * a second row of assessment headings, student identity columns and totals.
+         */
+        async function academicLoadStyledXLSX(){
+            if(window.XLSX && window.XLSX.version) return window.XLSX;
+            await new Promise((resolve,reject)=>{
+                const script=document.createElement('script');
+                script.src='https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js';
+                script.onload=resolve;
+                script.onerror=()=>reject(new Error('Excel export library could not be loaded. Check your internet connection.'));
+                document.head.appendChild(script);
+            });
+            if(!window.XLSX) throw new Error('Excel export library is unavailable.');
+            return window.XLSX;
         }
-        async function academicDownloadYear(){
-            const year=academicYears.find(y=>String(y.year)===String(academicActiveYear));if(!year){showToast('Select an academic year first.','error');return;}
+
+        function academicExportText(value){
+            return String(value??'').replace(/\s+/g,' ').trim();
+        }
+        function academicExportProgramme(){
+            const candidates=[
+                document.getElementById('academicProgrammeSelect'),
+                document.getElementById('academicProgramSelect'),
+                document.getElementById('academicCourseSelect'),
+                document.getElementById('academicCourse')
+            ];
+            for(const el of candidates){
+                if(!el) continue;
+                const value=el.tagName==='SELECT'?(el.selectedOptions?.[0]?.textContent||el.value):el.value;
+                if(academicExportText(value)) return academicExportText(value);
+            }
+            return 'NOT SPECIFIED';
+        }
+        function academicExportStyles(XLSX){
+            const border={top:{style:'thin',color:{rgb:'7F8793'}},bottom:{style:'thin',color:{rgb:'7F8793'}},left:{style:'thin',color:{rgb:'7F8793'}},right:{style:'thin',color:{rgb:'7F8793'}}};
+            const base={font:{name:'Arial',sz:10,color:{rgb:'20242C'}},alignment:{vertical:'center',horizontal:'center',wrapText:true},border};
+            return {
+                title:{...base,font:{name:'Arial',sz:16,bold:true,color:{rgb:'FFFFFF'}},fill:{fgColor:{rgb:'17365D'}},alignment:{horizontal:'center',vertical:'center'}},
+                metaLabel:{...base,font:{name:'Arial',sz:10,bold:true,color:{rgb:'17365D'}},fill:{fgColor:{rgb:'DCE6F1'}},alignment:{horizontal:'left',vertical:'center'}},
+                metaValue:{...base,font:{name:'Arial',sz:10,bold:true,color:{rgb:'20242C'}},fill:{fgColor:{rgb:'F3F6FA'}},alignment:{horizontal:'left',vertical:'center'}},
+                group:{...base,font:{name:'Arial',sz:10,bold:true,color:{rgb:'FFFFFF'}},fill:{fgColor:{rgb:'305496'} }},
+                header:{...base,font:{name:'Arial',sz:9,bold:true,color:{rgb:'FFFFFF'}},fill:{fgColor:{rgb:'4472C4'}}},
+                identity:{...base,font:{name:'Arial',sz:10,bold:true,color:{rgb:'FFFFFF'}},fill:{fgColor:{rgb:'548235'}}},
+                total:{...base,font:{name:'Arial',sz:10,bold:true,color:{rgb:'FFFFFF'}},fill:{fgColor:{rgb:'70AD47'}}},
+                data:{...base,alignment:{horizontal:'center',vertical:'center',wrapText:true}},
+                name:{...base,alignment:{horizontal:'left',vertical:'center',wrapText:true}},
+                number:{...base,numFmt:'0.00',alignment:{horizontal:'center',vertical:'center'}}
+            };
+        }
+        function academicApplyExportLayout(XLSX,ws,{columnCount,lastRow,groupRanges=[],identityColumns=4,totalColumns=[]}){
+            const st=academicExportStyles(XLSX);
+            ws['!merges']=[
+                {s:{r:0,c:0},e:{r:0,c:Math.max(0,columnCount-1)}},
+                {s:{r:1,c:1},e:{r:1,c:Math.max(1,columnCount-1)}},
+                {s:{r:2,c:1},e:{r:2,c:Math.max(1,columnCount-1)}},
+                {s:{r:3,c:1},e:{r:3,c:Math.max(1,columnCount-1)}},
+                {s:{r:4,c:1},e:{r:4,c:Math.max(1,columnCount-1)}},
+                ...groupRanges
+            ];
+            for(let c=0;c<columnCount;c++){
+                const a=XLSX.utils.encode_cell({r:0,c}); if(ws[a])ws[a].s=st.title;
+                for(let r=1;r<=4;r++){
+                    const cell=XLSX.utils.encode_cell({r,c});
+                    if(ws[cell])ws[cell].s=(c===0?st.metaLabel:st.metaValue);
+                }
+                const g=XLSX.utils.encode_cell({r:5,c});
+                if(ws[g])ws[g].s=totalColumns.includes(c)?st.total:(c<identityColumns?st.identity:st.group);
+                const h=XLSX.utils.encode_cell({r:6,c});
+                if(ws[h])ws[h].s=totalColumns.includes(c)?st.total:st.header;
+            }
+            for(let r=7;r<lastRow;r++){
+                for(let c=0;c<columnCount;c++){
+                    const cell=XLSX.utils.encode_cell({r,c});
+                    if(!ws[cell])continue;
+                    ws[cell].s=(c===0||c>=identityColumns?st.number:(c===1?st.name:st.data));
+                }
+            }
+            ws['!rows']=[{hpt:30},{hpt:22},{hpt:22},{hpt:22},{hpt:22},{hpt:26},{hpt:42}];
+            ws['!freeze']={xSplit:identityColumns,ySplit:7,topLeftCell:XLSX.utils.encode_cell({r:7,c:identityColumns}),activePane:'bottomRight',state:'frozen'};
+            ws['!autofilter']={ref:`A7:${XLSX.utils.encode_col(columnCount-1)}${Math.max(7,lastRow)}`};
+        }
+
+        async function academicDownloadTerm(){
+            const term=academicTermObject();
+            if(!term){showToast('Select a term first.','error');return;}
             try{
-                const XLSX=await academicLoadXLSX();
+                const XLSX=await academicLoadStyledXLSX();
+                const rows=academicBuildTermRows();
+                const links=Object.entries(term.assessments||{}).filter(([,link])=>link.role==='ca');
+                const ca=links.map(([id])=>assessments.find(a=>a.id===id)).filter(Boolean);
+                const max=Number(term.caMaximum)||0;
+                const headers=['S/N','STUDENT NUMBER','SURNAME','FIRST NAME','OTHER NAMES','NRC NUMBER','EXAM NUMBER',...ca.map(a=>`${academicAssessmentTitle(a)} (OUT OF ${Number(a.totalMarks)||0})`),'TOTAL CA OUT OF '+max];
+                const group=['STUDENT DETAILS',...Array(6).fill('STUDENT DETAILS'),...ca.map(()=>academicExportText(term.name)+' — CONTINUOUS ASSESSMENT'),'TERM CA TOTAL'];
+                const data=[
+                    ['CONTINUOUS ASSESSMENT RESULT SHEET'],
+                    ['Institution name:','NORTHERN TECHNICAL COLLEGE'],
+                    ['TVA NO:','NOT SPECIFIED'],
+                    ['Academic Year:',academicActiveYear],
+                    ['PROGRAMME:',academicExportProgramme()],
+                    group,
+                    headers
+                ];
+                rows.forEach((r,index)=>{
+                    const nameParts=academicExportText(r.name).split(' ');
+                    const surname=nameParts.shift()||'';
+                    const firstName=nameParts.shift()||'';
+                    const otherNames=nameParts.join(' ');
+                    data.push([index+1,'',surname,firstName,otherNames,r.nrc||'',r.examNumber||'',
+                        ...ca.map(a=>r.assessments?.[a.id]?Number(r.assessments[a.id].score)||0:0),
+                        Number((Number(r.termScore)||0).toFixed(2))]);
+                });
+                const ws=XLSX.utils.aoa_to_sheet(data);
+                const identityEnd=6, totalCol=headers.length-1;
+                const groupRanges=[{s:{r:5,c:0},e:{r:5,c:identityEnd}}];
+                if(ca.length)groupRanges.push({s:{r:5,c:7},e:{r:5,c:6+ca.length}});
+                const widths=[8,18,22,20,22,20,20,...ca.map(()=>32),20];
+                ws['!cols']=widths.map(w=>({wch:w}));
+                academicApplyExportLayout(XLSX,ws,{columnCount:headers.length,lastRow:data.length,groupRanges,identityColumns:7,totalColumns:[totalCol]});
+                const wb=XLSX.utils.book_new();
+                XLSX.utils.book_append_sheet(wb,ws,String(term.name||'Term CA').slice(0,31));
+                XLSX.writeFile(wb,`UTOM_${academicActiveYear}_${String(term.name||'Term').replace(/[^a-z0-9_-]/gi,'_')}_CA_Result_Sheet.xlsx`);
+                showToast('CA Excel downloaded in the college result-sheet layout. Database records were not changed.','success');
+            }catch(e){showToast(e.message||'Unable to export CA Excel.','error');}
+        }
+
+        async function academicDownloadYear(){
+            const year=academicYears.find(y=>String(y.year)===String(academicActiveYear));
+            if(!year){showToast('Select an academic year first.','error');return;}
+            try{
+                const XLSX=await academicLoadStyledXLSX();
                 const rows=academicYearRows();
                 const terms=year.terms||[];
-                const yearlyByTerm=terms.map(term=>({term,items:Object.entries(term.assessments||{}).filter(([,link])=>link.role==='year').map(([id])=>assessments.find(a=>a.id===id)).filter(Boolean)}));
-                const yearlyUnassigned=assessments.filter(a=>String(a.academicYear)===String(academicActiveYear)&&a.academicRole==='year'&&!terms.some(t=>Object.prototype.hasOwnProperty.call(t.assessments||{},a.id)));
-                const fixed=['Student Name','Student Phone Number','NRC Number','Student Exam Number'];
-                const top=[...fixed],second=[...fixed];
-                const merges=[];
-                fixed.forEach((_,i)=>merges.push({s:{r:3,c:i},e:{r:4,c:i}}));
-                let col=fixed.length;
-                terms.forEach(term=>{
-                    const ca=Object.entries(term.assessments||{}).filter(([id,link])=>link.role==='ca'&&assessments.some(a=>a.id===id));
-                    const startCol=col;
-                    ca.forEach(([id])=>{
-                        const a=assessments.find(x=>x.id===id);
-                        top.push(`${term.name} — Continuous Assessment`);
-                        second.push(`${academicAssessmentTitle(a)} — Score / ${Number(a.totalMarks)||0}`);
+                const caGroups=terms.map(term=>({
+                    term,
+                    items:Object.entries(term.assessments||{})
+                        .filter(([id,link])=>link.role==='ca'&&assessments.some(a=>a.id===id))
+                        .map(([id])=>assessments.find(a=>a.id===id)).filter(Boolean)
+                }));
+                const identity=['S/N','STUDENT NUMBER','SURNAME','FIRST NAME','OTHER NAMES','NRC NUMBER','EXAM NUMBER'];
+                const headers=[...identity];
+                const top=[...identity];
+                const merges=[{s:{r:5,c:0},e:{r:5,c:6}}];
+                let col=identity.length;
+                caGroups.forEach(({term,items})=>{
+                    const start=col;
+                    items.forEach(a=>{
+                        headers.push(`${academicAssessmentTitle(a)} (OUT OF ${Number(a.totalMarks)||0})`);
+                        top.push(`${academicExportText(term.name)} — CONTINUOUS ASSESSMENT`);
                         col++;
                     });
-                    top.push(`${term.name} — Term CA Total`);
-                    second.push(`Term CA score / ${Number(term.caMaximum)||0}`);
+                    headers.push(`${term.name} TOTAL CA OUT OF ${Number(term.caMaximum)||0}`);
+                    top.push(`${term.name} TOTAL`);
                     col++;
-                    if(col-startCol>0)merges.push({s:{r:3,c:startCol},e:{r:3,c:col-1}});
+                    if(col>start)merges.push({s:{r:5,c:start},e:{r:5,c:col-1}});
                 });
-                yearlyByTerm.forEach(group=>{
-                    if(!group.items.length)return;
-                    const startCol=col;
-                    group.items.forEach(a=>{top.push(`${group.term.name} — Year Assessment`);second.push(`${academicAssessmentTitle(a)} — Score / ${Number(a.totalMarks)||0}; Weight ${Number(a.academicYearWeight)||0}`);col++;});
-                    merges.push({s:{r:3,c:startCol},e:{r:3,c:col-1}});
-                });
-                if(yearlyUnassigned.length){const startCol=col;yearlyUnassigned.forEach(a=>{top.push('Other Year Assessment');second.push(`${academicAssessmentTitle(a)} — Score / ${Number(a.totalMarks)||0}; Weight ${Number(a.academicYearWeight)||0}`);col++;});merges.push({s:{r:3,c:startCol},e:{r:3,c:col-1}});}
-                top.push('Total Year Score');second.push('Final accumulated score');merges.push({s:{r:3,c:col},e:{r:4,c:col}});
-                const data=[['ACADEMIC YEAR',academicActiveYear],['ANNUAL CONTINUOUS ASSESSMENT SCORE SHEET','Assessment title, term, achieved score, maximum marks and student identity are shown in the grouped columns below.'],[],top,second];
-                rows.forEach(row=>{
-                    const values=[row.name,row.phone,row.nrc,row.examNumber];
-                    terms.forEach(term=>{
-                        Object.entries(term.assessments||{}).forEach(([id,link])=>{
-                            if(link.role!=='ca')return;
-                            const a=assessments.find(x=>x.id===id);if(!a)return;
-                            values.push(row.terms[term.id]?.assessmentScores?.[id]?.score??0);
-                        });
-                        values.push(Number((row.terms[term.id]?.termScore||0).toFixed(2)));
+                headers.push('ANNUAL CA TOTAL');
+                top.push('ANNUAL CA TOTAL');
+                const totalCol=col;
+                const data=[
+                    ['CONTINUOUS ASSESSMENT RESULT SHEET'],
+                    ['Institution name:','NORTHERN TECHNICAL COLLEGE'],
+                    ['TVA NO:','NOT SPECIFIED'],
+                    ['Academic Year:',academicActiveYear],
+                    ['PROGRAMME:',academicExportProgramme()],
+                    top,
+                    headers
+                ];
+                rows.forEach((r,index)=>{
+                    const nameParts=academicExportText(r.name).split(' ');
+                    const surname=nameParts.shift()||'';
+                    const firstName=nameParts.shift()||'';
+                    const otherNames=nameParts.join(' ');
+                    const values=[index+1,'',surname,firstName,otherNames,r.nrc||'',r.examNumber||''];
+                    caGroups.forEach(({term,items})=>{
+                        const termData=r.terms?.[term.id];
+                        items.forEach(a=>values.push(Number(termData?.assessmentScores?.[a.id]?.score)||0));
+                        values.push(Number((Number(termData?.termScore)||0).toFixed(2)));
                     });
-                    yearlyByTerm.forEach(group=>group.items.forEach(a=>values.push(row.extra[a.id]?.score||0)));
-                    yearlyUnassigned.forEach(a=>values.push(row.extra[a.id]?.score||0));
-                    values.push(Number(row.total.toFixed(2)));
+                    values.push(Number((Number(r.total)||0).toFixed(2)));
                     data.push(values);
                 });
-                const wb=XLSX.utils.book_new();const ws=XLSX.utils.aoa_to_sheet(data);
+                const ws=XLSX.utils.aoa_to_sheet(data);
                 ws['!merges']=merges;
-                ws['!cols']=[{wch:26},{wch:20},{wch:20},{wch:22},...Array(Math.max(0,col-4)).fill({wch:36})];
-                ws['!freeze']={xSplit:4,ySplit:5,topLeftCell:'E6',activePane:'bottomRight',state:'frozen'};
-                ws['!autofilter']={ref:`A5:${XLSX.utils.encode_col(col-1)}${Math.max(5,data.length)}`};
+                ws['!cols']=[{wch:8},{wch:18},{wch:22},{wch:20},{wch:22},{wch:20},{wch:20},
+                    ...Array(Math.max(0,headers.length-7)).fill({wch:30})];
+                academicApplyExportLayout(XLSX,ws,{
+                    columnCount:headers.length,lastRow:data.length,
+                    groupRanges:merges.filter(m=>m.s.r===5),identityColumns:7,totalColumns:[totalCol]
+                });
+                const wb=XLSX.utils.book_new();
                 XLSX.utils.book_append_sheet(wb,ws,String(academicActiveYear).slice(0,31));
-                XLSX.writeFile(wb,`UTOM_${academicActiveYear}_Annual_CA_Assessment_Scores.xlsx`);
-                showToast('Annual Excel downloaded with term-grouped assessment titles, scores, NRC and student exam numbers.','success');
-            }catch(e){showToast(e.message,'error');}
+                XLSX.writeFile(wb,`UTOM_${academicActiveYear}_Annual_CA_Result_Sheet.xlsx`);
+                showToast('Annual CA Excel downloaded in the college result-sheet layout. Database records were not changed.','success');
+            }catch(e){showToast(e.message||'Unable to export annual CA Excel.','error');}
         }
 
 
+        /*
+         * Compatibility note:
+         * The export functions intentionally do not call Firebase set(), update(),
+         * push(), remove(), transaction(), or any assessment-writing routine.
+         * The workbook is assembled from the existing in-memory CA result models.
+         * This separation protects the student application and its existing schema.
+         *
+         * The result sheet keeps the college-style two-level heading structure:
+         * a top-level grouped heading followed by exact assessment labels and
+         * maximum marks. Student identity is kept to the left for easier review.
+         *
+         * All scores remain numeric Excel cells. This allows the college to sort,
+         * filter, total and continue formatting the exported workbook in Excel.
+         */
         // CA navigation is a presentation-only layer. Existing controls are moved
         // into separate pages without changing their IDs, event handlers or Firebase paths.
         function academicBuildSimplePages(){
@@ -27256,3 +27395,44 @@ UTOM ADMIN CA PICKER / TERM MANAGER CHANGE NOTES
 - No student-facing HTML, JavaScript, Firebase paths or assessment submission
   logic is modified by this addition.
 -->
+
+<!-- UTOM CA export compatibility extension: presentation-only workbook formatting; no database schema changes. -->
+<!-- UTOM CA export compatibility extension: presentation-only workbook formatting; no database schema changes. -->
+<!-- UTOM CA export compatibility extension: presentation-only workbook formatting; no database schema changes. -->
+<!-- UTOM CA export compatibility extension: presentation-only workbook formatting; no database schema changes. -->
+<!-- UTOM CA export compatibility extension: presentation-only workbook formatting; no database schema changes. -->
+<!-- UTOM CA export compatibility extension: presentation-only workbook formatting; no database schema changes. -->
+<!-- UTOM CA export compatibility extension: presentation-only workbook formatting; no database schema changes. -->
+<!-- UTOM CA export compatibility extension: presentation-only workbook formatting; no database schema changes. -->
+<!-- UTOM CA export compatibility extension: presentation-only workbook formatting; no database schema changes. -->
+<!-- UTOM CA export compatibility extension: presentation-only workbook formatting; no database schema changes. -->
+<!-- UTOM CA export compatibility extension: presentation-only workbook formatting; no database schema changes. -->
+<!-- UTOM CA export compatibility extension: presentation-only workbook formatting; no database schema changes. -->
+<!-- UTOM CA export compatibility extension: presentation-only workbook formatting; no database schema changes. -->
+<!-- UTOM CA export compatibility extension: presentation-only workbook formatting; no database schema changes. -->
+<!-- UTOM CA export compatibility extension: presentation-only workbook formatting; no database schema changes. -->
+<!-- UTOM CA export compatibility extension: presentation-only workbook formatting; no database schema changes. -->
+<!-- UTOM CA export compatibility extension: presentation-only workbook formatting; no database schema changes. -->
+<!-- UTOM CA export compatibility extension: presentation-only workbook formatting; no database schema changes. -->
+<!-- UTOM CA export compatibility extension: presentation-only workbook formatting; no database schema changes. -->
+<!-- UTOM CA export compatibility extension: presentation-only workbook formatting; no database schema changes. -->
+<!-- UTOM CA export compatibility extension: presentation-only workbook formatting; no database schema changes. -->
+<!-- UTOM CA export compatibility extension: presentation-only workbook formatting; no database schema changes. -->
+<!-- UTOM CA export compatibility extension: presentation-only workbook formatting; no database schema changes. -->
+<!-- UTOM CA export compatibility extension: presentation-only workbook formatting; no database schema changes. -->
+<!-- UTOM CA export compatibility extension: presentation-only workbook formatting; no database schema changes. -->
+<!-- UTOM CA export compatibility extension: presentation-only workbook formatting; no database schema changes. -->
+<!-- UTOM CA export compatibility extension: presentation-only workbook formatting; no database schema changes. -->
+<!-- UTOM CA export compatibility extension: presentation-only workbook formatting; no database schema changes. -->
+<!-- UTOM CA export compatibility extension: presentation-only workbook formatting; no database schema changes. -->
+<!-- UTOM CA export compatibility extension: presentation-only workbook formatting; no database schema changes. -->
+<!-- UTOM CA export compatibility extension: presentation-only workbook formatting; no database schema changes. -->
+<!-- UTOM CA export compatibility extension: presentation-only workbook formatting; no database schema changes. -->
+<!-- UTOM CA export compatibility extension: presentation-only workbook formatting; no database schema changes. -->
+<!-- UTOM CA export compatibility extension: presentation-only workbook formatting; no database schema changes. -->
+<!-- UTOM CA export compatibility extension: presentation-only workbook formatting; no database schema changes. -->
+<!-- UTOM CA export compatibility extension: presentation-only workbook formatting; no database schema changes. -->
+<!-- UTOM CA export compatibility extension: presentation-only workbook formatting; no database schema changes. -->
+<!-- UTOM CA export compatibility extension: presentation-only workbook formatting; no database schema changes. -->
+<!-- UTOM CA export compatibility extension: presentation-only workbook formatting; no database schema changes. -->
+<!-- UTOM CA export compatibility extension: presentation-only workbook formatting; no database schema changes. -->
