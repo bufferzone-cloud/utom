@@ -26947,10 +26947,6 @@ window.addEventListener('hashchange', () => {
 
         // Keep student number and examination number as two different fields.
 
-        function utomCASelectedCourse(){
-            const select=document.getElementById('utomCACourseSelect');
-            return courses.find(c=>String(c.id)===String(select?.value))||null;
-        }
         function utomCAAddControls(){
             const roleRow=document.querySelector('#academicAssessmentRole')?.closest('.academic-grid');
             if(!roleRow||document.getElementById('utomCASetupCard'))return;
@@ -26958,14 +26954,10 @@ window.addEventListener('hashchange', () => {
             card.id='utomCASetupCard';
             card.className='form-card';
             card.style.cssText='margin:14px 0;padding:18px;border:1px solid #e8d7b6;background:#fffdf8;';
-            const courseOptions=(courses||[]).slice().sort((a,b)=>(a.name||'').localeCompare(b.name||''))
-                .map(c=>`<option value="${academicSafe(c.id)}">${academicSafe(c.name||'Untitled course')}</option>`).join('');
             card.innerHTML=`
                 <h4><i class="fas fa-book-open"></i> CA assessment details</h4>
                 <div class="form-row">
-                    <select id="utomCACourseSelect" aria-label="Select course">
-                        <option value="">Select course</option>${courseOptions}
-                    </select>
+                    <input id="utomCACourseName" type="text" placeholder="Course / subject name" maxlength="120">
                     <input id="utomCACourseCode" type="text" placeholder="Course code (e.g. 933)" maxlength="40">
                 </div>
                 <div class="form-row">
@@ -26977,7 +26969,7 @@ window.addEventListener('hashchange', () => {
                     </select>
                     <input id="utomCAComponentMaximum" type="number" min="0.01" step="0.01" placeholder="Contribution to term total (e.g. 2 or 8)">
                 </div>
-                <p style="font-size:11px;color:#6b7280;margin-top:5px;">Choose the course, enter its course code, select the assessment category and set how many marks that assessment contributes to the term total. A term can contain only two different categories.</p>
+                <p style="font-size:11px;color:#6b7280;margin-top:5px;">Enter the course or subject name and its course code, select the assessment category and set how many marks that assessment contributes to the term total. A term can contain only two different categories.</p>
                 <div id="utomCATermComponents" style="margin-top:10px;"></div>`;
             roleRow.insertAdjacentElement('afterend',card);
         }
@@ -27012,12 +27004,12 @@ window.addEventListener('hashchange', () => {
             const term=academicTermObject();
             const id=document.getElementById('academicAssessmentSelect')?.value;
             const ass=assessments.find(a=>String(a.id)===String(id));
-            const course=utomCASelectedCourse();
+            const courseName=String(document.getElementById('utomCACourseName')?.value||'').trim();
             const courseCode=String(document.getElementById('utomCACourseCode')?.value||'').trim();
             const caType=document.getElementById('utomCAComponentType')?.value||'';
             const contribution=Number(document.getElementById('utomCAComponentMaximum')?.value);
             if(!term||!ass){showToast('Select an academic year, term and assessment first.','error');return;}
-            if(!course||!courseCode){showToast('Select a course and enter its course code.','error');return;}
+            if(!courseName||!courseCode){showToast('Enter the course/subject name and course code.','error');return;}
             if(!caType||!Number.isFinite(contribution)||contribution<=0){showToast('Select Assignment, End of Term Test or Mock Exam and enter its contribution marks.','error');return;}
             const linked=Object.entries(term.assessments||{}).filter(([key,value])=>value.role==='ca'&&key!==id);
             if(linked.some(([key,value])=>value.caType===caType)){
@@ -27026,8 +27018,8 @@ window.addEventListener('hashchange', () => {
             if(linked.length>=2){showToast('A term can contain only two CA components. Remove one before adding another.','error');return;}
             if(Object.keys(term.assessments||{}).includes(id)){showToast('This assessment is already linked to the selected term.','error');return;}
             const metadata={
-                assessmentId:id,role:'ca',caType,courseId:course.id,
-                courseName:course.name||'',courseCode,
+                assessmentId:id,role:'ca',caType,
+                courseName,courseCode,
                 caContribution:contribution,linkedAt:Date.now()
             };
             try{
@@ -27038,13 +27030,13 @@ window.addEventListener('hashchange', () => {
                 updates[`assessments/${id}/academicTermName`]=term.name;
                 updates[`assessments/${id}/academicRole`]='ca';
                 updates[`assessments/${id}/academicCAType`]=caType;
-                updates[`assessments/${id}/academicCourseId`]=course.id;
-                updates[`assessments/${id}/academicCourseName`]=course.name||'';
+                updates[`assessments/${id}/academicCourseName`]=courseName;
                 updates[`assessments/${id}/academicCourseCode`]=courseCode;
                 updates[`assessments/${id}/academicCAContribution`]=contribution;
                 const newTotal=linked.reduce((sum,[,v])=>sum+(Number(v.caContribution)||0),0)+contribution;
                 updates[`academicYears/${academicActiveYear}/terms/${term.id}/caMaximum`]=newTotal;
                 await update(ref(db),updates);
+                document.getElementById('utomCACourseName').value='';
                 document.getElementById('utomCACourseCode').value='';
                 document.getElementById('utomCAComponentType').value='';
                 document.getElementById('utomCAComponentMaximum').value='';
