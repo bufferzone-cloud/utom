@@ -28333,13 +28333,25 @@ window.addEventListener('hashchange', () => {
             const fillSelect=(el,items,placeholder,render)=>{el.innerHTML=`<option value="">${placeholder}</option>`+items.map(x=>`<option value="${academicSafe(x.id)}">${academicSafe(render(x))}</option>`).join('');};
 
             function populateCommonSelectors(){
+                const preserve=(el,build)=>{const old=el.value;build();if(old&&[...el.options].some(o=>o.value===old))el.value=old;};
                 const collegeList=colleges();
-                fillSelect(byId('utomCACreateCollege'),collegeList,'Select college',c=>c.name||c.collegeName);
-                fillSelect(byId('utomCAManageCollege'),collegeList,'All colleges',c=>c.name||c.collegeName);
-                fillSelect(byId('utomCAAnnualCollege'),collegeList,'Select college',c=>c.name||c.collegeName);
+                preserve(byId('utomCACreateCollege'),()=>fillSelect(byId('utomCACreateCollege'),collegeList,'Select college',c=>c.name||c.collegeName));
+                preserve(byId('utomCAManageCollege'),()=>fillSelect(byId('utomCAManageCollege'),collegeList,'All colleges',c=>c.name||c.collegeName));
+                preserve(byId('utomCAAnnualCollege'),()=>fillSelect(byId('utomCAAnnualCollege'),collegeList,'Select college',c=>c.name||c.collegeName));
                 const yearList=years();
                 const yearSelects=[byId('utomCACreateYear'),byId('utomCAManageYear'),byId('utomCAAnnualYear')];
-                yearSelects.forEach((el,i)=>{el.innerHTML=`<option value="">${i===0?'Select year':'All years'}</option>`+yearList.map(y=>`<option value="${academicSafe(y.year)}">${academicSafe(y.year)}</option>`).join('');});
+                yearSelects.forEach((el,i)=>preserve(el,()=>{el.innerHTML=`<option value="">${i===0?'Select year':'All years'}</option>`+yearList.map(y=>`<option value="${academicSafe(y.year)}">${academicSafe(y.year)}</option>`).join('');}));
+                // If the registration listener refreshes after the user starts filling
+                // the form, rebuild the dependent options without losing valid choices.
+                if(byId('utomCACreateCollege').value){
+                    const oldProgram=byId('utomCACreateProgram').value,oldIntake=byId('utomCACreateIntake').value,oldClass=byId('utomCACreateClass').value;
+                    populateCreateDependents();
+                    if([...byId('utomCACreateProgram').options].some(o=>o.value===oldProgram))byId('utomCACreateProgram').value=oldProgram;
+                    if([...byId('utomCACreateIntake').options].some(o=>o.value===oldIntake))byId('utomCACreateIntake').value=oldIntake;
+                    populateClassOptions();
+                    if([...byId('utomCACreateClass').options].some(o=>o.value===oldClass))byId('utomCACreateClass').value=oldClass;
+                    updateClassPreview();
+                }
             }
             function populateCreateDependents(){
                 const cid=byId('utomCACreateCollege').value,c=collegeById(cid);
@@ -28352,9 +28364,14 @@ window.addEventListener('hashchange', () => {
             }
             function populateClassOptions(){
                 const p=selectedProgram(),intake=selectedIntake(),sel=byId('utomCACreateClass');
-                const cats=Array.isArray(p?.categories)?p.categories.slice().sort((a,b)=>String(a.letter).localeCompare(String(b.letter))):[];
-                fillSelect(sel,p&&intake?cats:[],'Select class category',x=>classLabel(p,x.letter,intake));
-                sel.disabled=!(p&&intake);updateClassPreview();
+                const previous=sel.value;
+                const cats=Array.isArray(p?.categories)?p.categories.slice().filter(x=>x&&String(x.letter||'').trim()).sort((a,b)=>String(a.letter).localeCompare(String(b.letter))):[];
+                // Registration Setup categories are { letter, maxStudents }; they do
+                // not have an id. Use the actual letter as the option value.
+                sel.innerHTML='<option value="">Select class category</option>'+((p&&intake)?cats.map(x=>`<option value="${academicSafe(String(x.letter).trim())}">${academicSafe(classLabel(p,String(x.letter).trim(),intake))}</option>`).join(''):'');
+                sel.disabled=!(p&&intake&&cats.length);
+                if(previous&&cats.some(x=>String(x.letter).trim()===previous))sel.value=previous;
+                updateClassPreview();
             }
             function updateClassPreview(){
                 const p=selectedProgram(),intake=selectedIntake(),category=selectedCategory(),c=collegeById(byId('utomCACreateCollege').value);
@@ -28367,9 +28384,13 @@ window.addEventListener('hashchange', () => {
             byId('utomCACreateYear').addEventListener('change',()=>{});
 
             function makeScopeFromCreate(){
-                const college=collegeById(byId('utomCACreateCollege').value),program=selectedProgram(),intake=selectedIntake(),category=selectedCategory();
-                if(!college||!String(college.centerCode||'').trim()||!program||!String(program.code||program.programCode||'').trim()||!intake||!category||!byId('utomCACreateYear').value)return null;
-                return {collegeId:college.id,collegeName:college.name||college.collegeName||'',collegeCode:college.centerCode||'',programId:program.id,programName:program.name||program.title||'',programCode:program.code||program.programCode||'',intakeId:intake.id,intakeName:intake.name||intake.title||'',classCategory:category,classLabel:classLabel(program,category,intake),year:String(byId('utomCACreateYear').value)};
+                const college=collegeById(byId('utomCACreateCollege').value),program=selectedProgram(),intake=selectedIntake(),category=selectedCategory(),year=String(byId('utomCACreateYear').value||'').trim();
+                // College/program codes are display metadata, not selection keys.
+                // Do not block navigation merely because an optional code is blank.
+                if(!college||!program||!intake||!category||!year)return null;
+                const collegeCode=String(college.centerCode||college.code||college.tva||'').trim();
+                const programCode=String(program.code||program.programCode||program.classCode||'').trim();
+                return {collegeId:college.id,collegeName:college.name||college.collegeName||'',collegeCode,programId:program.id,programName:program.name||program.title||'',programCode,intakeId:intake.id,intakeName:intake.name||intake.title||'',classCategory:category,classLabel:classLabel({...program,code:programCode||'CLASS'},category,intake),year};
             }
             function getUserScope(user){
                 const profile=typeof getUserAcademicProfile==='function'?getUserAcademicProfile(user):{};
@@ -28445,10 +28466,16 @@ window.addEventListener('hashchange', () => {
             }
             ['utomCAContribution1','utomCAContribution2','utomCATotalScore'].forEach(id=>byId(id).addEventListener('input',updateContributionSummary));
             function validateCreateScope(){
+                const missing=[];
+                if(!byId('utomCACreateCollege').value)missing.push('college');
+                if(!byId('utomCACreateYear').value)missing.push('academic year');
+                if(!byId('utomCACreateProgram').value)missing.push('programme');
+                if(!byId('utomCACreateIntake').value)missing.push('intake');
+                if(!byId('utomCACreateClass').value)missing.push('class category');
                 const scope=makeScopeFromCreate();
-                if(!scope){showToast('Select the college, academic year, programme, intake and class. The college code and programme class code must also be configured in Registration Setup.','error');return false;}
+                if(!scope){showToast('Please select: '+(missing.length?missing.join(', '):'all required fields')+'.','error');return false;}
                 const members=matchingUsers(scope);
-                if(!members.length){showToast('No registered students match this college, programme, intake and class. Check the registration records first.','error');return false;}
+                if(!members.length){showToast('No registered students match this college, programme, intake and class. Check the student registration records and their saved class category.','error');return false;}
                 return true;
             }
             byId('utomCAContinueToComponents').addEventListener('click',()=>{
