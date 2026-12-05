@@ -6768,7 +6768,34 @@ body.dark-mode .popup-choice-btn {
             .admin-assessment-actions button {font-size:9px !important;padding:4px 8px !important;}
         }
 
-    </style>
+    
+
+/* ===== SIMPLE, SEPARATE CONTINUOUS ASSESSMENT PAGES ===== */
+.ca-simple-navigation{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0 16px}
+.ca-simple-nav-card{display:flex;flex-direction:column;align-items:flex-start;gap:7px;text-align:left;padding:18px 16px;border:1px solid #f0dfc3;border-radius:16px;background:#fff;box-shadow:0 4px 16px rgba(25,30,45,.045);cursor:pointer;min-height:118px;color:#242735}
+.ca-simple-nav-card>i{font-size:21px;color:#d4952a}
+.ca-simple-nav-card strong{font-size:13px;font-weight:800}
+.ca-simple-nav-card small{font-size:11px;color:#7d8292;line-height:1.45}
+.ca-simple-nav-card:active{transform:scale(.98)}
+.ca-simple-context{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:14px;background:#fff;border:1px solid #eceef2;border-radius:15px;margin:0 0 14px}
+.ca-context-label{grid-column:1/-1;padding-top:5px;display:flex;flex-direction:column;gap:3px}
+.ca-context-label strong{font-size:12px;color:#333849}
+.ca-context-label small{font-size:10px;color:#858a98;line-height:1.4}
+.ca-simple-page{display:none;background:#fff;border:1px solid #eceef2;border-radius:16px;padding:15px;margin:0 0 16px}
+.ca-simple-page.active{display:block;animation:fadeIn .2s ease}
+.ca-simple-page-heading{display:flex;align-items:flex-start;gap:12px;margin-bottom:15px}
+.ca-simple-page-heading>div{flex:1}
+.ca-simple-page-heading h3{font-size:15px;font-weight:850;margin:2px 0 3px}
+.ca-simple-page-heading p{font-size:11px;color:#818697;line-height:1.45}
+.ca-simple-page .academic-grid{margin-bottom:12px}
+.ca-simple-page .academic-toolbar{display:flex;flex-direction:column;gap:12px}
+.ca-simple-page .academic-toolbar-buttons{display:flex;flex-wrap:wrap;gap:8px}
+.ca-simple-page .academic-toolbar-buttons button{flex:1 1 145px}
+.ca-simple-page .academic-score-sheet{overflow-x:auto}
+.ca-simple-page .academic-assignment-list{margin-top:8px}
+@media(min-width:700px){.ca-simple-navigation{grid-template-columns:repeat(4,minmax(0,1fr))}.ca-simple-nav-card{min-height:132px}.ca-simple-context{grid-template-columns:repeat(3,minmax(0,1fr))}.ca-context-label{grid-column:auto;justify-content:center}}
+
+</style>
 
 <style id="utom-admin-layout-and-picker-fix">
 /* ==========================================================
@@ -8527,6 +8554,19 @@ body.dark-mode .popup-user-list { border-color:#3a3a3a; background:#242424; }
                     <p style="font-size:11px;color:#8b8fa3;margin-top:4px;">Keep regular assessments separate, or organise assessments under an academic year and term.</p></div>
                     <span class="academic-status-pill">CONTINUOUS ASSESSMENT</span>
                 </div>
+                <div id="caSimpleNavigation" class="ca-simple-navigation">
+                    <button type="button" class="ca-simple-nav-card" data-ca-page="terms"><i class="fas fa-calendar-plus"></i><strong>Academic Years &amp; Terms</strong><small>Create terms and manage existing terms</small></button>
+                    <button type="button" class="ca-simple-nav-card" data-ca-page="assessments"><i class="fas fa-folder-plus"></i><strong>Add Assessments</strong><small>Attach existing assessments to a term</small></button>
+                    <button type="button" class="ca-simple-nav-card" data-ca-page="linked"><i class="fas fa-list-check"></i><strong>Term Assessments</strong><small>Review or remove linked assessments</small></button>
+                    <button type="button" class="ca-simple-nav-card" data-ca-page="scores"><i class="fas fa-table"></i><strong>Score Sheets</strong><small>View and download term and annual results</small></button>
+                </div>
+                <div id="caSimpleContext" class="ca-simple-context">
+                    <div class="ca-context-label"></div>
+                </div>
+                <div id="caSimplePageTerms" class="ca-simple-page" data-ca-page-panel="terms"><div class="ca-simple-page-heading"><button type="button" class="btn-outline ca-back-menu"><i class="fas fa-arrow-left"></i> CA menu</button><div><h3>Academic Years &amp; Terms</h3><p>Create a term and set its CA maximum score.</p></div></div></div>
+                <div id="caSimplePageAssessments" class="ca-simple-page" data-ca-page-panel="assessments"><div class="ca-simple-page-heading"><button type="button" class="btn-outline ca-back-menu"><i class="fas fa-arrow-left"></i> CA menu</button><div><h3>Add Assessments</h3><p>Select a term, then attach an existing assessment.</p></div></div></div>
+                <div id="caSimplePageLinked" class="ca-simple-page" data-ca-page-panel="linked"><div class="ca-simple-page-heading"><button type="button" class="btn-outline ca-back-menu"><i class="fas fa-arrow-left"></i> CA menu</button><div><h3>Term Assessments</h3><p>Assessments already attached to the selected term.</p></div></div></div>
+                <div id="caSimplePageScores" class="ca-simple-page" data-ca-page-panel="scores"><div class="ca-simple-page-heading"><button type="button" class="btn-outline ca-back-menu"><i class="fas fa-arrow-left"></i> CA menu</button><div><h3>Score Sheets</h3><p>View or export term and annual CA results.</p></div></div></div>
                 <div class="academic-grid">
                     <div class="academic-field"><label>Academic year</label><input id="academicYearInput" type="number" min="2000" max="2100" placeholder="e.g. 2026"></div>
                     <div class="academic-field"><label>Term name</label><input id="academicTermName" type="text" placeholder="e.g. Term 1"></div>
@@ -26623,6 +26663,77 @@ window.addEventListener('hashchange', () => {
                 showToast('Annual Excel downloaded with term-grouped assessment titles, scores, NRC and student exam numbers.','success');
             }catch(e){showToast(e.message,'error');}
         }
+
+
+        // CA navigation is a presentation-only layer. Existing controls are moved
+        // into separate pages without changing their IDs, event handlers or Firebase paths.
+        function academicBuildSimplePages(){
+            const manager=document.getElementById('academicAssessmentManager');
+            if(!manager||manager.dataset.simplePagesReady==='1')return;
+            manager.dataset.simplePagesReady='1';
+            const byId=id=>document.getElementById(id);
+            const terms=byId('caSimplePageTerms'), add=byId('caSimplePageAssessments'),
+                  linked=byId('caSimplePageLinked'), scores=byId('caSimplePageScores'),
+                  context=byId('caSimpleContext');
+            const grids=[...manager.querySelectorAll(':scope > .academic-grid')];
+            const createGrid=grids.find(g=>g.querySelector('#academicYearInput'));
+            if(createGrid)terms.appendChild(createGrid);
+            // The original year/term selectors remain the single source of selection state.
+            const selectorRow=grids.find(g=>g.querySelector('#academicYearSelect'));
+            if(selectorRow){
+                const yearField=selectorRow.querySelector('#academicYearSelect')?.closest('.academic-field');
+                const termField=selectorRow.querySelector('#academicTermSelect')?.closest('.academic-field');
+                if(yearField)context.insertBefore(yearField,context.querySelector('.ca-context-label'));
+                if(termField)context.insertBefore(termField,context.querySelector('.ca-context-label'));
+                const pickerField=selectorRow.querySelector('#academicOpenFolderPicker')?.closest('.academic-field');
+                const addField=selectorRow.querySelector('#addAssessmentToTermBtn')?.closest('.academic-field');
+                if(pickerField)add.appendChild(pickerField);
+                if(addField)add.appendChild(addField);
+                if(!selectorRow.children.length)selectorRow.remove();
+            }
+            const roleRow=grids.find(g=>g.querySelector('#academicAssessmentRole'));
+            if(roleRow){add.appendChild(roleRow);roleRow.style.marginTop='10px';}
+            const toolbar=byId('academicAssessmentManager').querySelector('.academic-toolbar');
+            if(toolbar){
+                const current=toolbar.querySelector('div:first-child');
+                const label=byId('academicCurrentLabel'),hint=byId('academicCurrentHint');
+                if(current){context.querySelector('.ca-context-label')?.appendChild(current);}
+                const buttons=toolbar.querySelector('.academic-toolbar-buttons');
+                if(buttons){
+                    const manage=byId('academicManageTermsBtn');
+                    const termView=byId('viewTermScoreBtn');
+                    const yearView=byId('viewYearScoreBtn');
+                    const termDown=byId('downloadTermScoreBtn');
+                    const yearDown=byId('downloadYearScoreBtn');
+                    [termView,yearView,termDown,yearDown].forEach(b=>b&&scores.appendChild(b));
+                    if(manage)terms.appendChild(manage);
+                }
+                toolbar.remove();
+            }
+            const assignments=byId('academicAssessmentAssignments');if(assignments)linked.appendChild(assignments);
+            const termsManagement=byId('academicTermsManagement');if(termsManagement)terms.appendChild(termsManagement);
+            const scoreSheet=byId('academicScoreSheet');if(scoreSheet)scores.appendChild(scoreSheet);
+            ['academicFolderPickerModal','academicAssessmentPickerModal'].forEach(id=>{const el=byId(id);if(el)add.appendChild(el);});
+            // Place the refresh control with the score sheet controls.
+            const refresh=byId('refreshAcademicViewBtn');
+            if(refresh)scores.insertBefore(refresh,scores.querySelector('.academic-score-sheet'));
+            manager.querySelectorAll('.ca-back-menu').forEach(btn=>btn.addEventListener('click',()=>academicShowSimplePage('home')));
+            manager.querySelectorAll('[data-ca-page]').forEach(btn=>btn.addEventListener('click',()=>academicShowSimplePage(btn.dataset.caPage)));
+            academicShowSimplePage('home');
+        }
+        function academicShowSimplePage(page){
+            const home=document.getElementById('caSimpleNavigation');
+            const context=document.getElementById('caSimpleContext');
+            const panels=[...document.querySelectorAll('[data-ca-page-panel]')];
+            const isHome=page==='home';
+            if(home)home.style.display=isHome?'grid':'none';
+            if(context)context.style.display='grid';
+            panels.forEach(panel=>panel.classList.toggle('active',!isHome&&panel.dataset.caPagePanel===page));
+            const manager=document.getElementById('academicAssessmentManager');
+            if(manager)manager.querySelectorAll('.ca-simple-page').forEach(panel=>panel.scrollTop=0);
+        }
+
+        academicBuildSimplePages();
 
         document.getElementById('academicYearSelect')?.addEventListener('change',e=>{academicActiveYear=e.target.value;academicActiveTerm='';academicRenderSelectors();academicRenderAssignments();document.getElementById('academicScoreSheet').style.display='none';});
         document.getElementById('academicTermSelect')?.addEventListener('change',e=>{academicActiveTerm=e.target.value;academicRenderSelectors();academicRenderAssignments();document.getElementById('academicScoreSheet').style.display='none';});
