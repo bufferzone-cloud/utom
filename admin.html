@@ -27315,7 +27315,7 @@ window.addEventListener('hashchange', () => {
             const links=Object.entries(term.assessments||{}).filter(([,v])=>v.role==='ca');
             const rows=academicBuildTermRows();academicScoreRows=rows;
             const components=links.map(([id,link])=>({id,link,assessment:assessments.find(a=>String(a.id)===String(id))})).filter(x=>x.assessment);
-            let html=`<div class="academic-year-sheet-heading"><strong>${academicSafe(academicActiveYear)} · ${academicSafe(term.name)} CA Result Sheet</strong><span>Student number and exam number are shown separately. Each component contributes its configured marks to the term total.</span></div><div class="academic-score-table-wrap"><table><thead><tr><th>Student name</th><th>Student number</th><th>Exam number</th><th>Phone</th><th>NRC</th><th>Gender</th><th>Class</th>${components.map(x=>`<th>${academicSafe(utomCAComponentTypes.find(t=>t.value===x.link.caType)?.label||'Assessment')}<br><small>${academicSafe(x.link.courseCode||'')} · ${Number(x.link.caContribution)||0} marks</small></th>`).join('')}<th>Term total / ${components.reduce((n,x)=>n+(Number(x.link.caContribution)||0),0)}</th></tr></thead><tbody>`;
+            let html=`<div class="academic-year-sheet-heading"><strong>${academicSafe(academicActiveYear)} · ${academicSafe(term.name)} CA Result Sheet</strong><span>The export uses one selected subject name and one shared course code for both assessment components. Each component contributes its configured marks to the term total.</span></div><div class="academic-score-table-wrap"><table><thead><tr><th>Student name</th><th>Student number</th><th>Exam number</th><th>Phone</th><th>NRC</th><th>Gender</th><th>Class</th>${components.map(x=>`<th>${academicSafe(utomCAComponentTypes.find(t=>t.value===x.link.caType)?.label||'Assessment')}<br><small>${academicSafe(x.link.courseCode||'')} · ${Number(x.link.caContribution)||0} marks</small></th>`).join('')}<th>Term total / ${components.reduce((n,x)=>n+(Number(x.link.caContribution)||0),0)}</th></tr></thead><tbody>`;
             if(!rows.length)html+=`<tr><td colspan="${9+components.length}" class="academic-empty">No completed CA assessment scripts found for this term.</td></tr>`;
             rows.forEach(row=>{
                 html+=`<tr><td>${academicSafe(row.name)}</td><td>${academicSafe(row.studentNumber)}</td><td>${academicSafe(row.examNumber)}</td><td>${academicSafe(row.phone)}</td><td>${academicSafe(row.nrc)}</td><td>${academicSafe(row.gender||'')}</td><td>${academicSafe(row.className||'')}</td>`;
@@ -27375,7 +27375,7 @@ window.addEventListener('hashchange', () => {
                 .utom-ca-modal-hint{font-size:10px;color:#7b8495;margin:0 23px 8px}
                 @media(max-width:520px){.utom-ca-modal-body{grid-template-columns:1fr}.utom-ca-modal-field.full{grid-column:auto}.utom-ca-modal-head{padding:17px}.utom-ca-modal-body{padding:17px}}
                 `;document.head.appendChild(style);
-                document.body.insertAdjacentHTML('beforeend',`<div id="utomCAExportDetailsModal" class="utom-ca-modal-backdrop" style="display:none" role="dialog" aria-modal="true" aria-labelledby="utomCAExportTitle"><div class="utom-ca-modal"><div class="utom-ca-modal-head"><div class="mark"><i class="fas fa-file-excel"></i></div><div><h3 id="utomCAExportTitle">Result sheet details</h3><p>Select an intake and programme name, then enter the institution details.</p></div></div><form id="utomCAExportDetailsForm"><div class="utom-ca-modal-body"><div class="utom-ca-modal-field full"><label for="utomCAExportInstitution">INSTITUTION NAME</label><input id="utomCAExportInstitution" type="text" maxlength="160" placeholder="Enter institution name" required></div><div class="utom-ca-modal-field"><label for="utomCAExportTVA">TVA NUMBER</label><input id="utomCAExportTVA" type="text" maxlength="80" placeholder="Enter TVA number" required></div><div class="utom-ca-modal-field"><label for="utomCAExportAcademicYear">INTAKE</label><select id="utomCAExportAcademicYear" required><option value="">Select intake</option></select><small>Select an intake already configured under Registration Setup → Colleges → Intakes. No year is filled automatically.</small></div><div class="utom-ca-modal-field full"><label for="utomCAExportProgramme">PROGRAM NAME</label><select id="utomCAExportProgramme" required><option value="">Select programme</option></select><small>Select a programme already configured under Registration Setup → Colleges → Programs.</small></div></div><p class="utom-ca-modal-hint">Choose the intake and programme for this result sheet. They are not automatically set from the CA year selector.</p><div class="utom-ca-modal-foot"><button type="button" class="utom-ca-cancel" id="utomCAExportCancel">Cancel</button><button type="submit" class="utom-ca-submit"><i class="fas fa-download"></i> Continue to download</button></div></form></div></div>`);
+                document.body.insertAdjacentHTML('beforeend',`<div id="utomCAExportDetailsModal" class="utom-ca-modal-backdrop" style="display:none" role="dialog" aria-modal="true" aria-labelledby="utomCAExportTitle"><div class="utom-ca-modal"><div class="utom-ca-modal-head"><div class="mark"><i class="fas fa-file-excel"></i></div><div><h3 id="utomCAExportTitle">Result sheet details</h3><p>Select the subject from existing courses, intake and programme, then enter the institution details.</p></div></div><form id="utomCAExportDetailsForm"><div class="utom-ca-modal-body"><div class="utom-ca-modal-field full"><label for="utomCAExportInstitution">INSTITUTION NAME</label><input id="utomCAExportInstitution" type="text" maxlength="160" placeholder="Enter institution name" required></div><div class="utom-ca-modal-field"><label for="utomCAExportTVA">TVA NUMBER</label><input id="utomCAExportTVA" type="text" maxlength="80" placeholder="Enter TVA number" required></div><div class="utom-ca-modal-field full"><label for="utomCAExportCourseSearch">SEARCH EXISTING COURSE</label><input id="utomCAExportCourseSearch" type="search" placeholder="Type to search created courses..."><small>Choose the existing course that represents the subject for this result sheet.</small></div><div class="utom-ca-modal-field full"><label for="utomCAExportCourse">SUBJECT / COURSE NAME</label><select id="utomCAExportCourse" required><option value="">Select a course</option></select></div><div class="utom-ca-modal-field"><label for="utomCAExportAcademicYear">INTAKE</label><select id="utomCAExportAcademicYear" required><option value="">Select intake</option></select><small>Select an intake already configured under Registration Setup → Colleges → Intakes. No year is filled automatically.</small></div><div class="utom-ca-modal-field full"><label for="utomCAExportProgramme">PROGRAM NAME</label><select id="utomCAExportProgramme" required><option value="">Select programme</option></select><small>Select a programme already configured under Registration Setup → Colleges → Programs.</small></div></div><p class="utom-ca-modal-hint">The selected existing course name will be written as the SUBJECT in the Excel sheet. The same course code is used for both assessment components.</p><div class="utom-ca-modal-foot"><button type="button" class="utom-ca-cancel" id="utomCAExportCancel">Cancel</button><button type="submit" class="utom-ca-submit"><i class="fas fa-download"></i> Continue to download</button></div></form></div></div>`);
                 modal=document.getElementById('utomCAExportDetailsModal');
             }
             const structure=await utomCALoadRegistrationStructure();
@@ -27384,7 +27384,19 @@ window.addEventListener('hashchange', () => {
             const tva=document.getElementById('utomCAExportTVA');
             const year=document.getElementById('utomCAExportAcademicYear');
             const programme=document.getElementById('utomCAExportProgramme');
-            institution.value='';tva.value='';
+            const courseSearch=document.getElementById('utomCAExportCourseSearch');
+            const courseSelect=document.getElementById('utomCAExportCourse');
+            institution.value='';tva.value='';courseSearch.value='';
+            const courseSnapshot=await get(coursesRef);
+            const courseData=courseSnapshot.val()||{};
+            const exportCourses=Object.entries(courseData).map(([id,c])=>({...c,id:String(id)})).filter(c=>c&&String(c.name||c.title||c.courseName||'').trim()).sort((a,b)=>String(a.name||a.title||a.courseName||'').localeCompare(String(b.name||b.title||b.courseName||'')));
+            const renderCourseOptions=()=>{
+                const query=String(courseSearch.value||'').trim().toLowerCase();
+                const matches=exportCourses.filter(c=>String(c.name||c.title||c.courseName||'').toLowerCase().includes(query));
+                courseSelect.innerHTML='<option value="">'+(matches.length?'Select a course':'No matching courses found')+'</option>'+matches.map(c=>`<option value="${academicSafe(c.id)}">${academicSafe(c.name||c.title||c.courseName)}</option>`).join('');
+            };
+            renderCourseOptions();
+            courseSearch.oninput=renderCourseOptions;
             year.innerHTML='<option value="">Select intake</option>'+structure.intakes.map(x=>`<option value="${academicSafe(x.collegeId+'::'+x.intakeId)}">${academicSafe(x.name)}</option>`).join('');
             programme.innerHTML='<option value="">Select programme name</option>'+structure.programs.map(x=>`<option value="${academicSafe(x.collegeId+'::'+x.programId)}">${academicSafe(x.name)}</option>`).join('');
             if(!structure.intakes.length)year.innerHTML='<option value="">No intakes found in Registration Setup</option>';
@@ -27397,8 +27409,9 @@ window.addEventListener('hashchange', () => {
                 const submit=e=>{e.preventDefault();
                     const intake=structure.intakes.find(x=>(x.collegeId+'::'+x.intakeId)===year.value);
                     const selectedProgram=structure.programs.find(x=>(x.collegeId+'::'+x.programId)===programme.value);
-                    if(!institution.value.trim()||!tva.value.trim()||!intake||!selectedProgram){showToast('Enter institution and TVA details, then select an intake and programme.','error');return;}
-                    finish({institution:institution.value.trim(),tva:tva.value.trim(),academicYear:intake.name,intakeName:intake.name,intakeId:intake.intakeId,collegeId:intake.collegeId,programName:selectedProgram.name,programId:selectedProgram.programId});
+                    const selectedCourse=exportCourses.find(x=>String(x.id)===String(courseSelect.value));
+                    if(!institution.value.trim()||!tva.value.trim()||!intake||!selectedProgram||!selectedCourse){showToast('Enter institution and TVA details, then select an existing course, intake and programme.','error');return;}
+                    finish({institution:institution.value.trim(),tva:tva.value.trim(),academicYear:intake.name,intakeName:intake.name,intakeId:intake.intakeId,collegeId:intake.collegeId,programName:selectedProgram.name,programId:selectedProgram.programId,subjectName:String(selectedCourse.name||selectedCourse.title||selectedCourse.courseName||'').trim(),courseId:selectedCourse.id});
                 };
                 const cancel=()=>finish(null);const outside=e=>{if(e.target===modal)cancel();};const escape=e=>{if(e.key==='Escape')cancel();};
                 form.addEventListener('submit',submit);document.getElementById('utomCAExportCancel').addEventListener('click',cancel);modal.addEventListener('click',outside);document.addEventListener('keydown',escape);
@@ -27415,10 +27428,10 @@ window.addEventListener('hashchange', () => {
                 const rows=academicBuildTermRows();
                 const components=links.map(([id,link])=>({id,link,assessment:assessments.find(a=>String(a.id)===String(id))}))
                     .filter(x=>x.assessment);
-                const headers=['SUBJECT CODE','S/N','SUBJECT','STUDENT NUMBER','SURNAME','FIRST NAME','OTHER NAMES','NRC','GENDER','CLASS','EXAM NUMBER',
+                const headers=['S/N','COURSE CODE','SUBJECT','STUDENT NUMBER','SURNAME','FIRST NAME','OTHER NAMES','NRC','GENDER','CLASS',
                     ...components.map(x=>`${utomCAComponentTypes.find(t=>t.value===x.link.caType)?.label||'ASSESSMENT'} (${Number(x.link.caContribution)||0} MARKS)`),
                     `TERM ${String(term.name||'').toUpperCase()} TOTAL OUT OF ${components.reduce((n,x)=>n+(Number(x.link.caContribution)||0),0)}`];
-                const group=['COURSE DETAILS','COURSE DETAILS','COURSE DETAILS','STUDENT DETAILS','STUDENT DETAILS','STUDENT DETAILS','STUDENT DETAILS','STUDENT DETAILS','STUDENT DETAILS','STUDENT DETAILS','STUDENT DETAILS',
+                const group=['COURSE DETAILS','COURSE DETAILS','COURSE DETAILS','STUDENT DETAILS','STUDENT DETAILS','STUDENT DETAILS','STUDENT DETAILS','STUDENT DETAILS','STUDENT DETAILS','STUDENT DETAILS',
                     ...components.map(()=>String(term.name||'TERM').toUpperCase()),'TERM TOTAL'];
                 const data=[
                     ['CONTINUOUS ASSESSMENT RESULT SHEET'],
@@ -27431,13 +27444,11 @@ window.addEventListener('hashchange', () => {
                 rows.forEach((r,index)=>{
                     const parts=academicExportText(r.name).split(' ');
                     const surname=parts.shift()||'',firstName=parts.shift()||'',otherNames=parts.join(' ');
-                    // Course code is attached to each selected assessment. If the
-                    // two components belong to different courses, both codes are
-                    // shown in their corresponding component header via metadata.
-                    const courseCodes=[...new Set(components.map(x=>academicExportText(x.link.courseCode)).filter(Boolean))].join(' / ');
-                    const courseNames=[...new Set(components.map(x=>academicExportText(x.link.courseName)).filter(Boolean))].join(' / ');
-                    const values=[courseCodes,index+1,courseNames||components.map(x=>x.assessment?.name||'').join(' / '),
-                        r.studentNumber||'',surname,firstName,otherNames,r.nrc||'',r.gender||'',r.className||'',r.examNumber||''];
+                    // One course code belongs to both components; the chosen
+                    // existing course name is the subject printed on every row.
+                    const courseCode=academicExportText(components[0]?.link?.courseCode||components[1]?.link?.courseCode||'');
+                    const values=[index+1,courseCode,details.subjectName,
+                        r.studentNumber||'',surname,firstName,otherNames,r.nrc||'',r.gender||'',r.className||''];
                     components.forEach(x=>{
                         const raw=r.assessments?.[x.id];
                         values.push(Number(utomCAScore(raw,x.assessment,x.link).toFixed(2)));
@@ -27454,10 +27465,10 @@ window.addEventListener('hashchange', () => {
                     {s:{r:3,c:1},e:{r:3,c:lastCol}},
                     {s:{r:4,c:1},e:{r:4,c:lastCol}},
                      {s:{r:5,c:0},e:{r:5,c:2}},
-                    {s:{r:5,c:3},e:{r:5,c:10}},
-                    ...components.map((x,i)=>({s:{r:5,c:11+i},e:{r:5,c:11+i}}))
+                    {s:{r:5,c:3},e:{r:5,c:9}},
+                    ...components.map((x,i)=>({s:{r:5,c:10+i},e:{r:5,c:10+i}}))
                 ];
-                ws['!cols']=[{wch:16},{wch:10},{wch:34},{wch:18},{wch:20},{wch:20},{wch:22},{wch:20},{wch:14},{wch:18},{wch:20},...components.map(()=>({wch:24})),{wch:24}];
+                ws['!cols']=[{wch:9},{wch:16},{wch:34},{wch:18},{wch:20},{wch:20},{wch:22},{wch:20},{wch:14},{wch:18},...components.map(()=>({wch:24})),{wch:24}];
                 const styles=academicExportStyles(XLSX);
                 for(let c=0;c<=lastCol;c++){
                     const title=ws[XLSX.utils.encode_cell({r:0,c})];if(title)title.s=styles.title;
@@ -27469,7 +27480,7 @@ window.addEventListener('hashchange', () => {
                     const cell=ws[XLSX.utils.encode_cell({r,c})];if(cell)cell.s=(c===2||c===4||c===5||c===6)?styles.name:styles.data;
                 }
                 ws['!rows']=[{hpt:32},{hpt:23},{hpt:23},{hpt:23},{hpt:23},{hpt:27},{hpt:44}];
-                ws['!freeze']={xSplit:11,ySplit:7,topLeftCell:'L8',activePane:'bottomRight',state:'frozen'};
+                ws['!freeze']={xSplit:10,ySplit:7,topLeftCell:'K8',activePane:'bottomRight',state:'frozen'};
                 ws['!autofilter']={ref:`A7:${XLSX.utils.encode_col(lastCol)}${Math.max(7,data.length)}`};
                 const wb=XLSX.utils.book_new();
                 XLSX.utils.book_append_sheet(wb,ws,String(term.name||'Term CA').slice(0,31));
@@ -28412,12 +28423,12 @@ window.addEventListener('hashchange', () => {
                     <div class="utom-ca-actions"><button type="button" class="utom-ca-secondary" data-go-home>Cancel</button><button type="button" class="utom-ca-primary" id="utomCAContinueToComponents">Next: Configure CA <i class="fas fa-arrow-right"></i></button></div>
                 </section>
                 <section id="utomCAComponentsPage" class="utom-ca-work-page">
-                    <div class="utom-ca-page-head"><button type="button" class="utom-ca-back" data-back-create><i class="fas fa-arrow-left"></i> Back</button><div><h3>Configure CA Components</h3><p>For each component, open the assessment folders, choose a folder, select an assessment, enter its course code and set its contribution to the term score.</p></div></div>
+                    <div class="utom-ca-page-head"><button type="button" class="utom-ca-back" data-back-create><i class="fas fa-arrow-left"></i> Back</button><div><h3>Configure CA Components</h3><p>Choose two different assessments for the same subject, select their categories and contributions, and enter one shared course code for both assessments.</p></div></div>
                     <div class="utom-ca-metric-row"><div class="utom-ca-metric"><strong id="utomCAChosenMembers">0</strong><small>Students matching this class</small></div><div class="utom-ca-metric"><strong id="utomCAChosenYear">—</strong><small>Academic year</small></div><div class="utom-ca-metric"><strong id="utomCAChosenClass">—</strong><small>Selected class</small></div></div>
                     <div class="utom-ca-field" style="max-width:340px"><label>Total term CA score</label><input id="utomCATotalScore" type="number" min="0.01" step="0.01" placeholder="Enter total term score"><small class="utom-ca-hint">The two assessment contributions must add up exactly to this total.</small></div>
                     <div class="utom-ca-component-grid">
-                        <div class="utom-ca-component"><h4><span>1</span> First assessment</h4><div class="utom-ca-field"><label>Assessment type</label><select id="utomCAType1"><option value="">Select type</option><option value="assignment">Assignment</option><option value="endOfTerm">End of Term Test</option><option value="mockExam">Mock Exam</option></select></div><div class="utom-ca-field"><label>Contributing score</label><input id="utomCAContribution1" type="number" min="0.01" step="0.01" placeholder="e.g. 10"></div><button type="button" class="utom-ca-pick" id="utomCAPick1"><i class="fas fa-folder-open"></i><span><strong>1. Choose assessment folder, then assessment</strong><small id="utomCAPickedName1">No assessment selected</small></span></button><div class="utom-ca-field" style="margin-top:11px"><label>Course code for this assessment</label><input id="utomCACourseCode1" type="text" maxlength="40" placeholder="Enter course code"></div></div>
-                        <div class="utom-ca-component"><h4><span>2</span> Second assessment</h4><div class="utom-ca-field"><label>Assessment type</label><select id="utomCAType2"><option value="">Select type</option><option value="assignment">Assignment</option><option value="endOfTerm">End of Term Test</option><option value="mockExam">Mock Exam</option></select></div><div class="utom-ca-field"><label>Contributing score</label><input id="utomCAContribution2" type="number" min="0.01" step="0.01" placeholder="e.g. 20"></div><button type="button" class="utom-ca-pick" id="utomCAPick2"><i class="fas fa-folder-open"></i><span><strong>1. Choose assessment folder, then assessment</strong><small id="utomCAPickedName2">No assessment selected</small></span></button><div class="utom-ca-field" style="margin-top:11px"><label>Course code for this assessment</label><input id="utomCACourseCode2" type="text" maxlength="40" placeholder="Enter course code"></div></div>
+                        <div class="utom-ca-component"><h4><span>1</span> First assessment</h4><div class="utom-ca-field"><label>Assessment type</label><select id="utomCAType1"><option value="">Select type</option><option value="assignment">Assignment</option><option value="endOfTerm">End of Term Test</option><option value="mockExam">Mock Exam</option></select></div><div class="utom-ca-field"><label>Contributing score</label><input id="utomCAContribution1" type="number" min="0.01" step="0.01" placeholder="e.g. 10"></div><button type="button" class="utom-ca-pick" id="utomCAPick1"><i class="fas fa-folder-open"></i><span><strong>1. Choose assessment folder, then assessment</strong><small id="utomCAPickedName1">No assessment selected</small></span></button><div class="utom-ca-field" style="margin-top:11px"><label>Course code (shared by both assessments)</label><input id="utomCACourseCode1" type="text" maxlength="40" placeholder="Enter one course code"></div></div>
+                        <div class="utom-ca-component"><h4><span>2</span> Second assessment</h4><div class="utom-ca-field"><label>Assessment type</label><select id="utomCAType2"><option value="">Select type</option><option value="assignment">Assignment</option><option value="endOfTerm">End of Term Test</option><option value="mockExam">Mock Exam</option></select></div><div class="utom-ca-field"><label>Contributing score</label><input id="utomCAContribution2" type="number" min="0.01" step="0.01" placeholder="e.g. 20"></div><button type="button" class="utom-ca-pick" id="utomCAPick2"><i class="fas fa-folder-open"></i><span><strong>1. Choose assessment folder, then assessment</strong><small id="utomCAPickedName2">No assessment selected</small></span></button><input id="utomCACourseCode2" type="hidden" value=""></div>
                     </div>
                     <div id="utomCAContributionSummary" class="utom-ca-hint" style="margin-top:12px">Configured contributions: 0 / 0</div>
                     <div class="utom-ca-actions"><button type="button" class="utom-ca-secondary" data-back-create>Back</button><button type="button" class="utom-ca-primary" id="utomCASaveAndPreview">Save CA &amp; Continue <i class="fas fa-arrow-right"></i></button></div>
@@ -28708,7 +28719,7 @@ window.addEventListener('hashchange', () => {
                 byId('utomCAPickedName'+n).textContent=a?`${folder} / ${academicAssessmentTitle(a)} · ${Number(a.totalMarks)||0} marks`:'Assessment selected';
                 byId('utomCAPick'+n).classList.add('utom-ca-picked');
                 const codeInput=byId('utomCACourseCode'+n);
-                if(codeInput&&!codeInput.value)codeInput.value=String(makeScopeFromCreate()?.programCode||'').trim();
+                if(codeInput&&!codeInput.value){codeInput.value=String(makeScopeFromCreate()?.programCode||'').trim();byId('utomCACourseCode2').value=codeInput.value;}
             }));
             function updateContributionSummary(changedId){
                 const first=byId('utomCAContribution1'),second=byId('utomCAContribution2'),totalInput=byId('utomCATotalScore');
@@ -28734,6 +28745,7 @@ window.addEventListener('hashchange', () => {
                 summary.textContent=`Configured contributions: ${configured.toFixed(2)} / ${total.toFixed(2)} marks · Remaining: ${Math.max(0,total-configured).toFixed(2)} marks`;
                 summary.style.color=configured>total+0.000001?'#b42318':'#52647a';
             }
+            byId('utomCACourseCode1').addEventListener('input',()=>{byId('utomCACourseCode2').value=byId('utomCACourseCode1').value;});
             byId('utomCAContribution1').addEventListener('input',()=>updateContributionSummary('utomCAContribution1'));
             byId('utomCAContribution2').addEventListener('input',()=>updateContributionSummary('utomCAContribution2'));
             byId('utomCATotalScore').addEventListener('input',()=>updateContributionSummary('utomCATotalScore'));
@@ -28761,6 +28773,7 @@ window.addEventListener('hashchange', () => {
                 byId('utomCAChosenClass').textContent=scope.classLabel;
                 selectedAssessmentIds=['',''];
                 [1,2].forEach(n=>{byId('utomCAPickedName'+n).textContent='No assessment selected';byId('utomCAPick'+n).classList.remove('utom-ca-picked');byId('utomCACourseCode'+n).value=String(scope.programCode||'').trim();});
+                byId('utomCACourseCode2').value=byId('utomCACourseCode1').value;
                 ['utomCAType1','utomCAType2','utomCAContribution1','utomCAContribution2','utomCATotalScore'].forEach(id=>byId(id).value='');
                 updateContributionSummary();showPage('components');
             });
@@ -28772,7 +28785,8 @@ window.addEventListener('hashchange', () => {
                 const total=Number(byId('utomCATotalScore').value);
                 const types=[byId('utomCAType1').value,byId('utomCAType2').value];
                 const contributions=[Number(byId('utomCAContribution1').value),Number(byId('utomCAContribution2').value)];
-                const courseCodes=[String(byId('utomCACourseCode1').value||'').trim().toUpperCase(),String(byId('utomCACourseCode2').value||'').trim().toUpperCase()];
+                const sharedCourseCode=String(byId('utomCACourseCode1').value||'').trim().toUpperCase();
+                const courseCodes=[sharedCourseCode,sharedCourseCode];
                 const ids=selectedAssessmentIds.slice();
                 const selected=ids.map(id=>assessments.find(a=>String(a.id)===String(id)));
                 if(!Number.isFinite(total)||total<=0){showToast('Enter a valid total term CA score greater than zero.','error');return;}
@@ -28781,7 +28795,7 @@ window.addEventListener('hashchange', () => {
                 if(contributions.some(x=>x>total+0.0001)||contributions[0]+contributions[1]>total+0.0001){showToast('An assessment contribution or the combined contributions cannot exceed the total term score.','error');return;}
                 if(Math.abs(contributions[0]+contributions[1]-total)>0.0001){showToast('The two contributing scores must add up exactly to the total term score.','error');return;}
                 if(!ids[0]||!ids[1]||ids[0]===ids[1]||selected.some(x=>!x)){showToast('For both components, choose an assessment folder and then select two different existing assessments.','error');return;}
-                if(courseCodes.some(code=>!code)){showToast('Enter a course code for both selected assessments.','error');return;}
+                if(!sharedCourseCode){showToast('Enter the one course code that applies to both selected assessments.','error');return;}
                 if(matchingUsers(scope).length===0){showToast('No registered students match the selected class.','error');return;}
                 const college=collegeById(scope.collegeId);
                 try{
