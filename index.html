@@ -2279,6 +2279,8 @@
     /* ============================================================
        STATE
        ============================================================ */
+    let REG_CONFIG_LOADED = false;
+    let REG_CONFIG_LOAD_ERROR = null;
     let REG = {
         student:  { fields: FALLBACK_STUDENT_FIELDS,  hierarchy: FALLBACK_STUDENT_HIER },
         lecturer: { fields: FALLBACK_LECTURER_FIELDS, hierarchy: FALLBACK_LECTURER_HIER },
@@ -3048,12 +3050,16 @@
                 ? lecturer.hierarchy : FALLBACK_LECTURER_HIER;
             REG.qualifications = data.qualifications || {};
             REG.colleges = data.colleges || {};
+            REG_CONFIG_LOADED = true;
+            REG_CONFIG_LOAD_ERROR = null;
 
             console.log('[UTOM v' + APP_VERSION + '] Config loaded:',
                 getEnabledQualifications().length + ' qualification(s),',
                 getColleges().length + ' college(s),',
                 Object.keys(REG.student.fields).length + ' student fields');
         } catch (err) {
+            REG_CONFIG_LOADED = false;
+            REG_CONFIG_LOAD_ERROR = err;
             console.warn('[UTOM] Could not load Registration Setup:', err);
         }
     }
@@ -4119,8 +4125,7 @@
             else out[HIER_VALUE_KEY[k]] = v;
 
             if (hier[k].required && !v) {
-                const hasOptions = Array.prototype.some.call(sel.options, function(o) { return o.value !== ''; });
-                if (hasOptions) errors.push((hier[k].label || k) + ' is required');
+                errors.push((hier[k].label || k) + ' is required');
             }
         });
 
@@ -4129,18 +4134,12 @@
 
         if (yearSel) {
             out.year = yearSel.value;
-            if (!out.year) {
-                const hasOptions = Array.prototype.some.call(yearSel.options, function(o) { return o.value !== ''; });
-                if (hasOptions) errors.push('Year is required');
-            }
+            if (!out.year) errors.push('Year is required');
         }
 
         if (termSel) {
             out.termInYear = termSel.value;
-            if (!out.termInYear) {
-                const hasOptions = Array.prototype.some.call(termSel.options, function(o) { return o.value !== ''; });
-                if (hasOptions) errors.push('Term is required');
-            }
+            if (!out.termInYear) errors.push('Term is required');
         }
 
         const qualification = getQualificationById(out.qualificationId);
@@ -4214,74 +4213,109 @@
        MISSING FIELDS
        ============================================================ */
     function findMissingFields(userData, role) {
+        userData = userData && typeof userData === 'object' ? userData : {};
         const fields = sortFields(REG[role] && REG[role].fields).filter(function(f) {
             return f.enabled && f.required;
         });
         const hier = (REG[role] && REG[role].hierarchy) || {};
         const custom = userData.customFields || {};
         const missing = [];
+        const missingKeys = {};
 
-        fields.forEach(function(f) {
-            if (SYSTEM_KEYS.indexOf(f.id) !== -1) return;
-            if (f.type === 'email') return;
-
-            let v = custom[f.id];
-            if (isBlank(v) && CORE_TOP_LEVEL_FIELDS.indexOf(f.id) !== -1) v = userData[f.id];
-
-            if (isBlank(v)) {
-                if (f.id === 'profilePic') v = userData.profileUrl || userData.profilePic;
-                else if (f.id === 'nrcFront') v = userData.nrcFront;
-                else if (f.id === 'nrcBack') v = userData.nrcBack;
-                else if (f.id === 'nrc') v = userData.nrcNumber || userData.nrc;
-                else if (f.id === 'certificateUrl') v = userData.certificateUrl;
-                else if (f.id === 'degreeUrl') v = userData.degreeUrl;
-            }
-
-            if (isBlank(v)) missing.push({ kind: 'field', field: f });
-        });
-
-        const colleges = getColleges();
-
-        if (hier.qualification && hier.qualification.enabled && hier.qualification.required &&
-            getEnabledQualifications().length > 0 && isBlank(custom.qualificationId)) {
-            missing.push({ kind: 'hier', key: 'qualificationId', hierKey: 'qualification',
-                label: hier.qualification.label || 'Qualification' });
+        function addMissing(key, label, field) {
+            if (missingKeys[key]) return;
+            missingKeys[key] = true;
+            if (field) missing.push({ kind: 'field', field: field });
+            else missing.push({ kind: 'hier', key: key, hierKey: key === 'qualificationId' ? 'qualification' :
+                key === 'collegeId' ? 'college' : key === 'programId' ? 'program' :
+                key === 'intakeId' ? 'intake' : key === 'category' ? 'class' :
+                key === 'studyMode' ? 'studyMode' : key === 'year' ? 'year' : 'term',
+                label: label });
         }
 
-        if (hier.college && hier.college.enabled && hier.college.required &&
-            colleges.length > 0 && isBlank(custom.collegeId)) {
-            missing.push({ kind: 'hier', key: 'collegeId', hierKey: 'college', label: hier.college.label || 'College' });
+        fields.forEach(function(f) {
+            if (SYSTEM_KEYS.indexOf(f.id) !== -1 || f.type === 'email') return;
+
+            let value = custom[f.id];
+            if (isBlank(value) && CORE_TOP_LEVEL_FIELDS.indexOf(f.id) !== -1) value = userData[f.id];
+
+            if (isBlank(value)) {
+                if (f.id === 'profilePic') value = userData.profileUrl || userData.profilePic;
+                else if (f.id === 'nrcFront') value = userData.nrcFront;
+                else if (f.id === 'nrcBack') value = userData.nrcBack;
+                else if (f.id === 'nrc') value = userData.nrcNumber || userData.nrc;
+                else if (f.id === 'certificateUrl') value = userData.certificateUrl;
+                else if (f.id === 'degreeUrl') value = userData.degreeUrl;
+            }
+            if (isBlank(value)) addMissing('field:' + f.id, f.label, f);
+        });
+
+        /* Required academic hierarchy is validated independently of whether
+           option lists happen to be empty. Empty setup data must never turn a
+           required qualification/college/program into an optional field. */
+        if (hier.qualification && hier.qualification.enabled && hier.qualification.required) {
+            const q = getQualificationById(custom.qualificationId);
+            if (!q || q.enabled === false || isBlank(custom.qualificationId)) {
+                addMissing('qualificationId', hier.qualification.label || 'Qualification');
+            }
+        }
+
+        if (hier.college && hier.college.enabled && hier.college.required) {
+            const college = getCollegeById(custom.collegeId);
+            let validCollege = !!college;
+            if (validCollege && isQualificationFlowEnabled(role) && !isBlank(custom.qualificationId)) {
+                validCollege = getCollegesForQualification(custom.qualificationId)
+                    .some(function(item) { return String(item.id) === String(custom.collegeId); });
+            }
+            if (!validCollege) addMissing('collegeId', hier.college.label || 'College');
         }
 
         const college = getCollegeById(custom.collegeId);
-
-        if (college) {
-            if (hier.program && hier.program.enabled && hier.program.required &&
-                isBlank(custom.programId) && getProgramsOf(college).length > 0) {
-                missing.push({ kind: 'hier', key: 'programId', hierKey: 'program', label: hier.program.label || 'Program' });
-            }
-
-            if (hier.intake && hier.intake.enabled && hier.intake.required &&
-                isBlank(custom.intakeId) && getIntakesOf(college).length > 0) {
-                missing.push({ kind: 'hier', key: 'intakeId', hierKey: 'intake', label: hier.intake.label || 'Intake' });
-            }
-
+        if (hier.program && hier.program.enabled && hier.program.required) {
             const program = getProgramById(college, custom.programId);
-            if (program) {
-                if (hier.class && hier.class.enabled && hier.class.required &&
-                    isBlank(custom.category) && getCategoriesOf(program).length > 0) {
-                    missing.push({ kind: 'hier', key: 'category', hierKey: 'class', label: 'Class Category' });
-                }
+            let validProgram = !!program;
+            if (validProgram && isQualificationFlowEnabled(role) && !isBlank(custom.qualificationId)) {
+                validProgram = String((program.raw && program.raw.qualificationId) || '') === String(custom.qualificationId);
+            }
+            if (!validProgram) addMissing('programId', hier.program.label || 'Program');
+        }
 
-                if (isBlank(custom.year)) missing.push({ kind: 'hier', key: 'year', hierKey: 'year', label: 'Year' });
-                if (isBlank(custom.termInYear) || isBlank(custom.cumulativeTerm)) {
-                    missing.push({ kind: 'hier', key: 'termInYear', hierKey: 'term', label: 'Term' });
-                }
+        if (hier.intake && hier.intake.enabled && hier.intake.required) {
+            const intakes = college ? getIntakesOf(college) : [];
+            const intakeExists = intakes.some(function(item) {
+                return String(item.id) === String(custom.intakeId);
+            });
+            if (isBlank(custom.intakeId) || !intakeExists) {
+                addMissing('intakeId', hier.intake.label || 'Intake');
             }
         }
 
-        if (hier.studyMode && hier.studyMode.enabled && hier.studyMode.required && isBlank(custom.studyMode)) {
-            missing.push({ kind: 'hier', key: 'studyMode', hierKey: 'studyMode', label: hier.studyMode.label || 'Study Mode' });
+        const selectedProgram = getProgramById(college, custom.programId);
+        if (hier.class && hier.class.enabled && hier.class.required) {
+            const categories = selectedProgram ? getCategoriesOf(selectedProgram) : [];
+            const categoryExists = categories.some(function(item) {
+                return String(item.letter) === String(custom.category);
+            });
+            if (isBlank(custom.category) || (categories.length > 0 && !categoryExists)) {
+                addMissing('category', hier.class.label || 'Class Category');
+            }
+        }
+
+        if (selectedProgram) {
+            if (isBlank(custom.year)) addMissing('year', 'Year');
+            if (isBlank(custom.termInYear) || isBlank(custom.cumulativeTerm)) {
+                addMissing('termInYear', hier.term && hier.term.label || 'Term');
+            }
+        } else if (hier.program && hier.program.enabled && hier.program.required) {
+            if (isBlank(custom.year)) addMissing('year', 'Year');
+            if (isBlank(custom.termInYear) || isBlank(custom.cumulativeTerm)) {
+                addMissing('termInYear', hier.term && hier.term.label || 'Term');
+            }
+        }
+
+        if (hier.studyMode && hier.studyMode.enabled && hier.studyMode.required &&
+            isBlank(custom.studyMode)) {
+            addMissing('studyMode', hier.studyMode.label || 'Study Mode');
         }
 
         return missing;
@@ -5067,6 +5101,11 @@
                 throw authErr;
             }
             const user = cred.user;
+            if (!REG_CONFIG_LOADED) {
+                await signOut(auth);
+                errEl.innerText = 'Registration details could not be verified. Please refresh and try again.';
+                return;
+            }
             recordLoginAttempt(email, true);
 
             if (await isCollegeAdminEmail(email)) {
@@ -5185,6 +5224,11 @@
                 throw authErr;
             }
             const user = cred.user;
+            if (!REG_CONFIG_LOADED) {
+                await signOut(auth);
+                errEl.innerText = 'Registration details could not be verified. Please refresh and try again.';
+                return;
+            }
             recordLoginAttempt(email, true);
 
             if (await isCollegeAdminEmail(email)) {
@@ -5460,6 +5504,13 @@
         if (!fbUser) {
             clearSession();
             return null;
+        }
+
+        if (!REG_CONFIG_LOADED) {
+            console.error('[UTOM] Registration rules were not loaded; automatic login is blocked.', REG_CONFIG_LOAD_ERROR);
+            await signOut(auth);
+            clearSession();
+            return { error: true, message: 'We could not verify your registration details. Please refresh and try again.' };
         }
 
         const email = (fbUser.email || '').toLowerCase();
