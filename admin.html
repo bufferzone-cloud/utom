@@ -27767,24 +27767,23 @@ window.addEventListener('hashchange', () => {
                 const components=links.map(([id,link])=>({id,link,assessment:assessments.find(a=>String(a.id)===String(id))})).filter(x=>x.assessment);
                 if(components.length!==2){showToast('Both linked assessments must still exist before exporting.','error');return;}
                 const assignment=components.find(x=>String(x.link.caType||'').toLowerCase()==='assignment');
-                const endTest=components.find(x=>String(x.link.caType||'').toLowerCase()==='endofterm');
-                if(!assignment||!endTest){
-                    showToast('For this result-sheet format, configure one component as Assignment and the other as End of Term Test.','error');return;
+                const secondComponent=components.find(x=>['endofterm','mockexam'].includes(String(x.link.caType||'').toLowerCase()));
+                if(!assignment||!secondComponent){
+                    showToast('For this result-sheet format, choose Assignment and either End of Term Test or Mock Exam.','error');return;
                 }
+                const secondLabel=String(secondComponent.link.caType||'').toLowerCase()==='mockexam'?'MOCK EXAM':'END OF TERM TEST';
                 const totalMaximum=components.reduce((sum,x)=>sum+Math.max(0,Number(x.link.caContribution)||0),0);
-                const assignmentName=academicExportText(academicAssessmentTitle(assignment.assessment));
-                const endTestName=academicExportText(academicAssessmentTitle(endTest.assessment));
                 const headers=[
                     'S/N','COURSE CODE','SUBJECT','STUDENT NUMBER','SURNAME','FIRST NAME',
                     'OTHER NAMES','NRC NUMBER','GENDER','CLASS',
-                    `ASSIGNMENT — ${assignmentName} (${Number(assignment.link.caContribution)||0} marks)`,
-                    `END OF TERM TEST — ${endTestName} (${Number(endTest.link.caContribution)||0} marks)`,
+                    `ASSIGNMENT (${Number(assignment.link.caContribution)||0} MARKS)`,
+                    `${secondLabel} (${Number(secondComponent.link.caContribution)||0} MARKS)`,
                     `TERM ${String(term.name||'').toUpperCase()} TOTAL OUT OF ${totalMaximum}`
                 ];
                 const group=[
                     'STUDENT DETAILS','COURSE DETAILS','SUBJECT DETAILS','STUDENT DETAILS',
                     'STUDENT DETAILS','STUDENT DETAILS','STUDENT DETAILS','STUDENT DETAILS',
-                    'STUDENT DETAILS','STUDENT DETAILS','ASSIGNMENT','END OF TERM TEST','TERM TOTAL'
+                    'STUDENT DETAILS','STUDENT DETAILS','ASSIGNMENT',secondLabel,'TERM TOTAL'
                 ];
                 const data=[
                     ['CONTINUOUS ASSESSMENT RESULT SHEET'],
@@ -27793,20 +27792,17 @@ window.addEventListener('hashchange', () => {
                     ['Academic Year:',details.academicYear],
                     ['PROGRAMME:',details.programName],
                     group,
-                    headers,
-                    // The exact assessment names are recorded beneath their respective
-                    // fixed Assignment / End of Term Test columns, not as a type column.
-                    ['','','SUBJECT: '+assignmentName+' / '+endTestName]
+                    headers
                 ];
                 rows.forEach((student,index)=>{
                     const parts=utomCANameParts(student);
                     const studentTermTotal=Math.min(totalMaximum,Number(student.termScore)||0);
                     const assignmentScore=Number(utomCAScore(student.assessments?.[assignment.id],assignment.assessment,assignment.link).toFixed(2));
-                    const endTestScore=Number(utomCAScore(student.assessments?.[endTest.id],endTest.assessment,endTest.link).toFixed(2));
+                    const secondScore=Number(utomCAScore(student.assessments?.[secondComponent.id],secondComponent.assessment,secondComponent.link).toFixed(2));
                     data.push([
                         index+1,
-                        academicExportText(assignment.link.courseCode||endTest.link.courseCode||''),
-                        assignmentName,
+                        academicExportText(assignment.link.courseCode||secondComponent.link.courseCode||''),
+                        academicExportText(details.subjectName),
                         student.studentNumber||'',
                         parts.surname,
                         parts.firstName,
@@ -27815,7 +27811,7 @@ window.addEventListener('hashchange', () => {
                         student.gender||'',
                         student.className||'',
                         assignmentScore,
-                        endTestScore,
+                        secondScore,
                         Number(studentTermTotal.toFixed(2))
                     ]);
                 });
@@ -27830,8 +27826,7 @@ window.addEventListener('hashchange', () => {
                     {s:{r:5,c:0},e:{r:5,c:9}},
                     {s:{r:5,c:10},e:{r:5,c:10}},
                     {s:{r:5,c:11},e:{r:5,c:11}},
-                    {s:{r:5,c:12},e:{r:5,c:12}},
-                    {s:{r:7,c:2},e:{r:7,c:lastCol}}
+                    {s:{r:5,c:12},e:{r:5,c:12}}
                 ];
                 ws['!cols']=[
                     {wch:8},{wch:15},{wch:34},{wch:18},{wch:20},{wch:18},
@@ -27843,29 +27838,28 @@ window.addEventListener('hashchange', () => {
                     for(let r=1;r<=4;r++){const cell=ws[XLSX.utils.encode_cell({r,c})];if(cell)cell.s=c===0?styles.metaLabel:styles.metaValue;}
                     const groupCell=ws[XLSX.utils.encode_cell({r:5,c})];if(groupCell)groupCell.s=styles.group;
                     const head=ws[XLSX.utils.encode_cell({r:6,c})];if(head)head.s=(c===12)?styles.total:styles.header;
-                    const note=ws[XLSX.utils.encode_cell({r:7,c})];if(note){note.s=styles.metaValue;note.alignment={horizontal:'left',vertical:'center',wrapText:true};}
                 }
-                for(let r=8;r<data.length;r++){
+                for(let r=7;r<data.length;r++){
                     for(let c=0;c<=lastCol;c++){
                         const cell=ws[XLSX.utils.encode_cell({r,c})];
                         if(cell)cell.s=[2,4,5,6].includes(c)?styles.name:styles.data;
                     }
-                    const totalCell=ws[XLSX.utils.encode_cell({r:12,c:0})];
+                    const totalCell=ws[XLSX.utils.encode_cell({r,c:12})];
                     if(totalCell)totalCell.s=styles.total;
-                    if((r-8)%2===1){
+                    if((r-7)%2===1){
                         for(let c=0;c<=lastCol;c++){
                             const cell=ws[XLSX.utils.encode_cell({r,c})];
                             if(cell)cell.s={...cell.s,border:{...(cell.s?.border||{}),bottom:{style:'medium',color:{rgb:'9AA8BA'}}}};
                         }
                     }
                 }
-                ws['!rows']=[{hpt:32},{hpt:23},{hpt:23},{hpt:23},{hpt:23},{hpt:27},{hpt:42},{hpt:30}];
-                ws['!freeze']={xSplit:4,ySplit:8,topLeftCell:'E9',activePane:'bottomRight',state:'frozen'};
-                ws['!autofilter']={ref:`A7:${XLSX.utils.encode_col(lastCol)}${Math.max(8,data.length)}`};
+                ws['!rows']=[{hpt:32},{hpt:23},{hpt:23},{hpt:23},{hpt:23},{hpt:27},{hpt:44}];
+                ws['!freeze']={xSplit:4,ySplit:7,topLeftCell:'E8',activePane:'bottomRight',state:'frozen'};
+                ws['!autofilter']={ref:`A7:${XLSX.utils.encode_col(lastCol)}${Math.max(7,data.length)}`};
                 const wb=XLSX.utils.book_new();
                 XLSX.utils.book_append_sheet(wb,ws,String(term.name||'Term CA').slice(0,31));
                 XLSX.writeFile(wb,`UTOM_${academicExportText(details.academicYear).replace(/[^a-z0-9_-]/gi,'_')}_${String(term.name||'Term').replace(/[^a-z0-9_-]/gi,'_')}_CA_Result_Sheet.xlsx`);
-                showToast('CA Excel downloaded in the requested Assignment / End of Term Test layout.','success');
+                showToast('CA Excel downloaded with the selected course name under SUBJECT and separate assessment columns.','success');
             }catch(e){showToast(e.message||'Unable to export CA Excel.','error');}
         };
 
@@ -28391,6 +28385,20 @@ window.addEventListener('hashchange', () => {
                 .utom-ca-empty{padding:22px;text-align:center;border:1px dashed #d7e0eb;border-radius:13px;color:#7b8798;font-size:11px;background:#fafcff}
                 @media(max-width:760px){.utom-ca-home-grid{grid-template-columns:1fr}.utom-ca-home-card{min-height:115px}.utom-ca-component-grid{grid-template-columns:1fr}.utom-ca-form-grid{grid-template-columns:1fr}.utom-ca-field.full{grid-column:auto}.utom-ca-big-actions{grid-template-columns:1fr}.utom-ca-metric-row{grid-template-columns:repeat(3,minmax(0,1fr))}.utom-ca-work-page{padding:14px}}
                 @media(max-width:420px){.utom-ca-metric strong{font-size:17px}.utom-ca-actions>*{width:100%}.utom-ca-record-actions{width:100%}.utom-ca-record-actions button{flex:1}}
+                /* Match every CA dropdown to the polished Assessment Library selector. */
+                #utomCAWorkspace select,#utomCAExportDetailsModal select{
+                    -webkit-appearance:none;appearance:none;display:block;width:100%;min-width:0;min-height:44px;
+                    box-sizing:border-box;padding:10px 42px 10px 14px;border:1px solid #dfe3eb;border-radius:12px;
+                    outline:none;background-color:#fff;
+                    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%236b7280' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+                    background-repeat:no-repeat;background-position:right 13px center;background-size:16px;color:#202637;
+                    font:500 13px/1.4 Inter,-apple-system,BlinkMacSystemFont,sans-serif;box-shadow:0 1px 2px rgba(20,30,50,.035);
+                    transition:border-color .18s ease,box-shadow .18s ease,background-color .18s ease;cursor:pointer
+                }
+                #utomCAWorkspace select:hover,#utomCAExportDetailsModal select:hover{border-color:#efbd69;background-color:#fffdf9}
+                #utomCAWorkspace select:focus,#utomCAExportDetailsModal select:focus{border-color:#e9a638;box-shadow:0 0 0 3px rgba(245,176,66,.17);outline:none;background-color:#fff}
+                #utomCAWorkspace select:disabled,#utomCAExportDetailsModal select:disabled{opacity:.58;cursor:not-allowed;background-color:#f3f4f6}
+                #utomCAWorkspace select option,#utomCAExportDetailsModal select option{background:#fff;color:#202637;padding:9px 12px}
             `;
             document.head.appendChild(css);
 
@@ -29619,3 +29627,5 @@ END OF UTOM CA GUIDED WORKSPACE IMPLEMENTATION RECORD
 </html>
 
 <!-- CA COMPONENT PICKER UPDATE: each component now uses the folder-first assessment picker and stores its own required course code. -->
+
+<!-- FINAL CA EXPORT SUBJECT AND SELECTOR POLISH: SUBJECT now uses the selected existing course name; dropdowns match the Assessment Library styling. -->
