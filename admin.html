@@ -23512,139 +23512,7 @@ function openBulkMarksModal(assId) {
             </head>
             <body>
                 ${allPagesHtml}
-            <script>
-/* UTOM CA CUSTOM SELECT PICKERS
-   Keeps the original <select> elements and their Firebase/change handlers intact,
-   but presents every CA selector through a searchable, styled popup. */
-(function(){
-    if(window.__utomCACustomSelectsInstalled)return;
-    window.__utomCACustomSelectsInstalled=true;
-    const STYLE_ID='utomCACustomSelectStyles';
-    if(!document.getElementById(STYLE_ID)){
-        const style=document.createElement('style');style.id=STYLE_ID;
-        style.textContent=`
-          #academicAssessmentManager .utom-ca-select-native,#utomCASetupCard .utom-ca-select-native,.utom-ca-modal-backdrop .utom-ca-select-native{position:absolute!important;left:0!important;top:0!important;width:1px!important;height:1px!important;min-height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important;opacity:0!important;pointer-events:none!important}
-          .utom-ca-select-wrap{position:relative!important;display:block!important;width:100%!important;min-width:0!important}
-          .utom-ca-select-trigger{width:100%!important;min-height:46px!important;display:flex!important;align-items:center!important;justify-content:space-between!important;gap:12px!important;padding:11px 14px!important;border:1.5px solid #d9dfeb!important;border-radius:12px!important;background:linear-gradient(180deg,#fff,#f9fbff)!important;color:#263247!important;font:600 12px/1.35 Arial,sans-serif!important;text-align:left!important;box-shadow:0 2px 8px rgba(25,40,70,.045)!important;cursor:pointer!important;transition:border-color .18s,box-shadow .18s,transform .18s!important}
-          .utom-ca-select-trigger:hover{border-color:#c6a66c!important;box-shadow:0 4px 13px rgba(25,40,70,.08)!important}
-          .utom-ca-select-trigger:focus-visible{outline:none!important;border-color:#d49a35!important;box-shadow:0 0 0 3px rgba(212,154,53,.17)!important}
-          .utom-ca-select-trigger:disabled{opacity:.55!important;cursor:not-allowed!important;background:#f1f3f6!important}
-          .utom-ca-select-trigger .utom-ca-select-value{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1}
-          .utom-ca-select-trigger .utom-ca-select-arrow{color:#8a94a5;flex:0 0 auto;transition:transform .18s}
-          .utom-ca-select-wrap.is-open .utom-ca-select-arrow{transform:rotate(180deg)}
-          .utom-ca-select-trigger.is-placeholder .utom-ca-select-value{color:#8993a4;font-weight:500}
-          .utom-ca-select-popup{position:fixed;z-index:100700;left:50%;top:50%;transform:translate(-50%,-50%);width:min(460px,calc(100vw - 28px));max-height:min(620px,calc(100dvh - 32px));display:flex;flex-direction:column;overflow:hidden;background:#fff;border:1px solid #e2e7ef;border-radius:19px;box-shadow:0 25px 85px rgba(13,25,45,.28);color:#263247}
-          .utom-ca-select-popup[hidden]{display:none!important}
-          .utom-ca-select-shade{position:fixed;inset:0;z-index:100699;background:rgba(15,23,42,.58);backdrop-filter:blur(4px)}
-          .utom-ca-select-popup-head{padding:17px 19px 13px;background:linear-gradient(135deg,#172b4d,#245b76);color:#fff;display:flex;align-items:center;gap:12px}
-          .utom-ca-select-popup-icon{width:38px;height:38px;display:grid;place-items:center;border-radius:12px;background:rgba(255,255,255,.15);font-size:16px;flex:0 0 auto}
-          .utom-ca-select-popup-title{font-size:14px;font-weight:850;line-height:1.25}
-          .utom-ca-select-popup-subtitle{font-size:10px;opacity:.82;margin-top:3px}
-          .utom-ca-select-popup-close{margin-left:auto;width:32px;height:32px;border:0;border-radius:9px;background:rgba(255,255,255,.13);color:#fff;font-size:20px;cursor:pointer}
-          .utom-ca-select-search-wrap{padding:14px 16px 10px;border-bottom:1px solid #edf0f5}
-          .utom-ca-select-search{width:100%;box-sizing:border-box;min-height:43px;border:1.5px solid #d9dfeb;border-radius:11px;padding:10px 13px;background:#fbfcff;color:#263247;font:600 12px Arial,sans-serif;outline:none}
-          .utom-ca-select-search:focus{border-color:#d49a35;box-shadow:0 0 0 3px rgba(212,154,53,.14);background:#fff}
-          .utom-ca-select-options{overflow:auto;overscroll-behavior:contain;padding:8px;min-height:100px}
-          .utom-ca-select-option{width:100%;display:flex;align-items:center;gap:10px;padding:12px;border:0;border-radius:10px;background:#fff;color:#263247;text-align:left;font:600 12px Arial,sans-serif;cursor:pointer}
-          .utom-ca-select-option:hover{background:#fff8e9}
-          .utom-ca-select-option[aria-selected="true"]{background:#fff1d6;color:#80520c}
-          .utom-ca-select-option:disabled{opacity:.42;cursor:not-allowed}
-          .utom-ca-select-option-check{width:22px;height:22px;display:grid;place-items:center;border-radius:7px;background:#f1f4f8;color:#9a6a1b;flex:0 0 auto}
-          .utom-ca-select-option[aria-selected="true"] .utom-ca-select-option-check{background:#f5dca9}
-          .utom-ca-select-empty{padding:25px 12px;text-align:center;color:#7b8495;font-size:12px}
-          @media(max-width:520px){.utom-ca-select-popup{max-height:calc(100dvh - 22px);border-radius:16px}.utom-ca-select-popup-head{padding:14px}.utom-ca-select-options{padding:6px}.utom-ca-select-option{padding:13px 10px}}
-        `;document.head.appendChild(style);
-    }
-    let activeSelect=null,activeWrap=null,shade=null,popup=null,search=null,optionHost=null;
-    function ensurePopup(){
-        if(popup)return;
-        shade=document.createElement('div');shade.className='utom-ca-select-shade';shade.hidden=true;
-        popup=document.createElement('div');popup.className='utom-ca-select-popup';popup.hidden=true;popup.setAttribute('role','dialog');popup.setAttribute('aria-modal','true');
-        popup.innerHTML=`<div class="utom-ca-select-popup-head"><div class="utom-ca-select-popup-icon"><i class="fas fa-list-check"></i></div><div><div class="utom-ca-select-popup-title">Choose an option</div><div class="utom-ca-select-popup-subtitle">Search and select from the available options</div></div><button type="button" class="utom-ca-select-popup-close" aria-label="Close selector">×</button></div><div class="utom-ca-select-search-wrap"><input class="utom-ca-select-search" type="search" placeholder="Search options..." autocomplete="off"></div><div class="utom-ca-select-options" role="listbox"></div>`;
-        document.body.append(shade,popup);search=popup.querySelector('.utom-ca-select-search');optionHost=popup.querySelector('.utom-ca-select-options');
-        popup.querySelector('.utom-ca-select-popup-close').addEventListener('click',closePopup);shade.addEventListener('click',closePopup);search.addEventListener('input',renderOptions);
-        document.addEventListener('keydown',e=>{if(e.key==='Escape'&&popup&&!popup.hidden)closePopup();});
-    }
-    function syncSelect(select){
-        if(!select||!select.__utomCAWrap)return;
-        const button=select.__utomCAWrap.querySelector('.utom-ca-select-trigger');
-        const value=button.querySelector('.utom-ca-select-value');
-        const opt=select.options[select.selectedIndex];
-        value.textContent=opt?opt.textContent.trim():'Select an option';
-        button.classList.toggle('is-placeholder',!select.value);
-        button.disabled=select.disabled;
-        button.setAttribute('aria-expanded',String(activeSelect===select&&popup&&!popup.hidden));
-        const label=select.closest('.utom-ca-field,.academic-field,.utom-ca-modal-field')?.querySelector('label')?.textContent||select.getAttribute('aria-label')||'Select';
-        button.setAttribute('aria-label',label+': '+value.textContent);
-        if(select.dataset.utomCaWasRequired==='1')button.setAttribute('aria-required','true');
-    }
-    function getTitle(select){
-        const label=select.closest('.utom-ca-field,.academic-field,.utom-ca-modal-field')?.querySelector('label');
-        return (label?.textContent||select.getAttribute('aria-label')||'an option').trim().replace(/[:*]+$/,'');
-    }
-    function renderOptions(){
-        if(!activeSelect||!optionHost)return;
-        const q=String(search.value||'').trim().toLocaleLowerCase();
-        const options=Array.from(activeSelect.options).filter(o=>!o.hidden&&(!q||o.textContent.toLocaleLowerCase().includes(q)));
-        optionHost.innerHTML='';
-        if(!options.length){optionHost.innerHTML='<div class="utom-ca-select-empty">No matching options found</div>';return;}
-        options.forEach(option=>{
-            const b=document.createElement('button');b.type='button';b.className='utom-ca-select-option';b.setAttribute('role','option');b.setAttribute('aria-selected',String(activeSelect.value===option.value));b.disabled=option.disabled;
-            const check=document.createElement('span');check.className='utom-ca-select-option-check';check.innerHTML=activeSelect.value===option.value?'<i class="fas fa-check"></i>':'';
-            const label=document.createElement('span');label.textContent=option.textContent.trim();b.append(check,label);
-            b.addEventListener('click',()=>{if(option.disabled)return;activeSelect.value=option.value;activeSelect.dispatchEvent(new Event('change',{bubbles:true}));activeSelect.dispatchEvent(new Event('input',{bubbles:true}));syncSelect(activeSelect);closePopup();});
-            optionHost.appendChild(b);
-        });
-    }
-    function openPopup(select){
-        if(select.disabled)return;ensurePopup();activeSelect=select;activeWrap=select.__utomCAWrap;
-        popup.querySelector('.utom-ca-select-popup-title').textContent='Select '+getTitle(select).toLowerCase();
-        popup.querySelector('.utom-ca-select-popup-subtitle').textContent='Choose one of the available options below';
-        search.value='';search.placeholder='Search '+getTitle(select).toLowerCase()+'...';renderOptions();
-        shade.hidden=false;popup.hidden=false;activeWrap.classList.add('is-open');syncSelect(select);requestAnimationFrame(()=>search.focus());
-    }
-    function closePopup(){
-        if(!popup||popup.hidden)return;
-        if(activeWrap)activeWrap.classList.remove('is-open');if(activeSelect)syncSelect(activeSelect);
-        popup.hidden=true;shade.hidden=true;activeSelect=null;activeWrap=null;
-    }
-    function enhance(select){
-        if(!select||select.dataset.utomCaPicker==='1')return;
-        if(!select.closest('#academicAssessmentManager,#utomCASetupCard,.utom-ca-modal-backdrop'))return;
-        select.dataset.utomCaPicker='1';const wrap=document.createElement('div');wrap.className='utom-ca-select-wrap';
-        select.parentNode.insertBefore(wrap,select);wrap.appendChild(select);select.classList.add('utom-ca-select-native');select.__utomCAWrap=wrap;
-        if(select.required){select.dataset.utomCaWasRequired='1';select.required=false;}
-        const button=document.createElement('button');button.type='button';button.className='utom-ca-select-trigger';button.innerHTML='<span class="utom-ca-select-value"></span><i class="fas fa-chevron-down utom-ca-select-arrow"></i>';
-        button.addEventListener('click',()=>openPopup(select));wrap.appendChild(button);syncSelect(select);
-    }
-    function scan(root=document){
-        if(root.matches?.('select'))enhance(root);
-        root.querySelectorAll?.('#academicAssessmentManager select,#utomCASetupCard select,.utom-ca-modal-backdrop select').forEach(enhance);
-    }
-    function init(){
-        scan();
-        const observer=new MutationObserver(records=>{
-            records.forEach(record=>{
-                if(record.type==='childList')record.addedNodes.forEach(node=>{if(node.nodeType===1)scan(node);});
-                if(record.type==='attributes'&&record.target.matches?.('select'))syncSelect(record.target);
-                if(record.type==='childList'&&record.target.matches?.('select[data-utom-ca-picker="1"]'))syncSelect(record.target);
-            });
-            document.querySelectorAll('select[data-utom-ca-picker="1"]').forEach(syncSelect);
-            if(activeSelect&&!popup.hidden)renderOptions();
-        });
-        observer.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['disabled']});
-        document.addEventListener('change',e=>{if(e.target.matches?.('select[data-utom-ca-picker="1"]'))syncSelect(e.target);});
-        document.addEventListener('submit',e=>{
-            const missing=Array.from(e.target.querySelectorAll('select[data-utom-ca-was-required="1"]')).find(select=>!select.value);
-            if(missing){e.preventDefault();e.stopImmediatePropagation();const trigger=missing.__utomCAWrap?.querySelector('.utom-ca-select-trigger');trigger?.focus();openPopup(missing);}
-        },true);
-        document.addEventListener('ca-options-updated',()=>document.querySelectorAll('select[data-utom-ca-picker="1"]').forEach(syncSelect));
-    }
-    if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
-})();
-</script>
-
-</body>
+            </body>
             </html>`;
 
             const blob = new Blob([fullHtml], { type: 'text/html' });
@@ -27507,7 +27375,7 @@ window.addEventListener('hashchange', () => {
                 .utom-ca-modal-hint{font-size:10px;color:#7b8495;margin:0 23px 8px}
                 @media(max-width:520px){.utom-ca-modal-body{grid-template-columns:1fr}.utom-ca-modal-field.full{grid-column:auto}.utom-ca-modal-head{padding:17px}.utom-ca-modal-body{padding:17px}}
                 `;document.head.appendChild(style);
-                document.body.insertAdjacentHTML('beforeend',`<div id="utomCAExportDetailsModal" class="utom-ca-modal-backdrop" style="display:none" role="dialog" aria-modal="true" aria-labelledby="utomCAExportTitle"><div class="utom-ca-modal"><div class="utom-ca-modal-head"><div class="mark"><i class="fas fa-file-excel"></i></div><div><h3 id="utomCAExportTitle">Result sheet details</h3><p>Select the subject from existing courses, intake and programme, then enter the institution details.</p></div></div><form id="utomCAExportDetailsForm"><div class="utom-ca-modal-body"><div class="utom-ca-modal-field full"><label for="utomCAExportInstitution">INSTITUTION NAME</label><input id="utomCAExportInstitution" type="text" maxlength="160" placeholder="Enter institution name" required></div><div class="utom-ca-modal-field"><label for="utomCAExportTVA">TVA NUMBER</label><input id="utomCAExportTVA" type="text" maxlength="80" placeholder="Enter TVA number" required></div><div class="utom-ca-modal-field full"><small>Choose the existing course that represents the subject for this result sheet. The course selector includes search.</small></div><div class="utom-ca-modal-field full"><label for="utomCAExportCourse">SUBJECT / COURSE NAME</label><select id="utomCAExportCourse" required><option value="">Select a course</option></select></div><div class="utom-ca-modal-field"><label for="utomCAExportAcademicYear">INTAKE</label><select id="utomCAExportAcademicYear" required><option value="">Select intake</option></select><small>Select an intake already configured under Registration Setup → Colleges → Intakes. No year is filled automatically.</small></div><div class="utom-ca-modal-field full"><label for="utomCAExportProgramme">PROGRAM NAME</label><select id="utomCAExportProgramme" required><option value="">Select programme</option></select><small>Select a programme already configured under Registration Setup → Colleges → Programs.</small></div></div><p class="utom-ca-modal-hint">The selected existing course name will be written as the SUBJECT in the Excel sheet. The same course code is used for both assessment components.</p><div class="utom-ca-modal-foot"><button type="button" class="utom-ca-cancel" id="utomCAExportCancel">Cancel</button><button type="submit" class="utom-ca-submit"><i class="fas fa-download"></i> Continue to download</button></div></form></div></div>`);
+                document.body.insertAdjacentHTML('beforeend',`<div id="utomCAExportDetailsModal" class="utom-ca-modal-backdrop" style="display:none" role="dialog" aria-modal="true" aria-labelledby="utomCAExportTitle"><div class="utom-ca-modal"><div class="utom-ca-modal-head"><div class="mark"><i class="fas fa-file-excel"></i></div><div><h3 id="utomCAExportTitle">Result sheet details</h3><p>Select the subject from existing courses, intake and programme, then enter the institution details.</p></div></div><form id="utomCAExportDetailsForm"><div class="utom-ca-modal-body"><div class="utom-ca-modal-field full"><label for="utomCAExportInstitution">INSTITUTION NAME</label><input id="utomCAExportInstitution" type="text" maxlength="160" placeholder="Enter institution name" required></div><div class="utom-ca-modal-field"><label for="utomCAExportTVA">TVA NUMBER</label><input id="utomCAExportTVA" type="text" maxlength="80" placeholder="Enter TVA number" required></div><div class="utom-ca-modal-field full"><label for="utomCAExportCourseSearch">SEARCH EXISTING COURSE</label><input id="utomCAExportCourseSearch" type="search" placeholder="Type to search created courses..."><small>Choose the existing course that represents the subject for this result sheet.</small></div><div class="utom-ca-modal-field full"><label for="utomCAExportCourse">SUBJECT / COURSE NAME</label><select id="utomCAExportCourse" required><option value="">Select a course</option></select></div><div class="utom-ca-modal-field"><label for="utomCAExportAcademicYear">INTAKE</label><select id="utomCAExportAcademicYear" required><option value="">Select intake</option></select><small>Select an intake already configured under Registration Setup → Colleges → Intakes. No year is filled automatically.</small></div><div class="utom-ca-modal-field full"><label for="utomCAExportProgramme">PROGRAM NAME</label><select id="utomCAExportProgramme" required><option value="">Select programme</option></select><small>Select a programme already configured under Registration Setup → Colleges → Programs.</small></div></div><p class="utom-ca-modal-hint">The selected existing course name will be written as the SUBJECT in the Excel sheet. The same course code is used for both assessment components.</p><div class="utom-ca-modal-foot"><button type="button" class="utom-ca-cancel" id="utomCAExportCancel">Cancel</button><button type="submit" class="utom-ca-submit"><i class="fas fa-download"></i> Continue to download</button></div></form></div></div>`);
                 modal=document.getElementById('utomCAExportDetailsModal');
             }
             const structure=await utomCALoadRegistrationStructure();
@@ -27516,16 +27384,19 @@ window.addEventListener('hashchange', () => {
             const tva=document.getElementById('utomCAExportTVA');
             const year=document.getElementById('utomCAExportAcademicYear');
             const programme=document.getElementById('utomCAExportProgramme');
+            const courseSearch=document.getElementById('utomCAExportCourseSearch');
             const courseSelect=document.getElementById('utomCAExportCourse');
-            institution.value='';tva.value='';
+            institution.value='';tva.value='';courseSearch.value='';
             const courseSnapshot=await get(coursesRef);
             const courseData=courseSnapshot.val()||{};
             const exportCourses=Object.entries(courseData).map(([id,c])=>({...c,id:String(id)})).filter(c=>c&&String(c.name||c.title||c.courseName||'').trim()).sort((a,b)=>String(a.name||a.title||a.courseName||'').localeCompare(String(b.name||b.title||b.courseName||'')));
             const renderCourseOptions=()=>{
-                courseSelect.innerHTML='<option value="">Select a course</option>'+exportCourses.map(c=>`<option value="${academicSafe(c.id)}">${academicSafe(c.name||c.title||c.courseName)}</option>`).join('');
-                courseSelect.dispatchEvent(new Event('ca-options-updated',{bubbles:false}));
+                const query=String(courseSearch.value||'').trim().toLowerCase();
+                const matches=exportCourses.filter(c=>String(c.name||c.title||c.courseName||'').toLowerCase().includes(query));
+                courseSelect.innerHTML='<option value="">'+(matches.length?'Select a course':'No matching courses found')+'</option>'+matches.map(c=>`<option value="${academicSafe(c.id)}">${academicSafe(c.name||c.title||c.courseName)}</option>`).join('');
             };
             renderCourseOptions();
+            courseSearch.oninput=renderCourseOptions;
             year.innerHTML='<option value="">Select intake</option>'+structure.intakes.map(x=>`<option value="${academicSafe(x.collegeId+'::'+x.intakeId)}">${academicSafe(x.name)}</option>`).join('');
             programme.innerHTML='<option value="">Select programme name</option>'+structure.programs.map(x=>`<option value="${academicSafe(x.collegeId+'::'+x.programId)}">${academicSafe(x.name)}</option>`).join('');
             if(!structure.intakes.length)year.innerHTML='<option value="">No intakes found in Registration Setup</option>';
@@ -27901,12 +27772,14 @@ window.addEventListener('hashchange', () => {
                     showToast('For this result-sheet format, choose Assignment and either End of Term Test or Mock Exam.','error');return;
                 }
                 const secondLabel=String(secondComponent.link.caType||'').toLowerCase()==='mockexam'?'MOCK EXAM':'END OF TERM TEST';
+                const assignmentAssessmentName=academicAssessmentTitle(assignment.assessment);
+                const secondAssessmentName=academicAssessmentTitle(secondComponent.assessment);
                 const totalMaximum=components.reduce((sum,x)=>sum+Math.max(0,Number(x.link.caContribution)||0),0);
                 const headers=[
                     'S/N','COURSE CODE','SUBJECT','STUDENT NUMBER','SURNAME','FIRST NAME',
                     'OTHER NAMES','NRC NUMBER','GENDER','CLASS',
-                    `ASSIGNMENT — ${String(assignment.assessment.name||assignment.assessment.title||assignment.assessment.assessmentName||assignment.assessment.testName||'Selected assessment').toUpperCase()} (${Number(assignment.link.caContribution)||0} MARKS)`,
-                    `${secondLabel} — ${String(secondComponent.assessment.name||secondComponent.assessment.title||secondComponent.assessment.assessmentName||secondComponent.assessment.testName||'Selected assessment').toUpperCase()} (${Number(secondComponent.link.caContribution)||0} MARKS)`,
+                    `ASSIGNMENT — ${assignmentAssessmentName} (${Number(assignment.link.caContribution)||0} MARKS)`,
+                    `${secondLabel} — ${secondAssessmentName} (${Number(secondComponent.link.caContribution)||0} MARKS)`,
                     `TERM ${String(term.name||'').toUpperCase()} TOTAL OUT OF ${totalMaximum}`
                 ];
                 const group=[
@@ -27959,7 +27832,7 @@ window.addEventListener('hashchange', () => {
                 ];
                 ws['!cols']=[
                     {wch:8},{wch:15},{wch:34},{wch:18},{wch:20},{wch:18},
-                    {wch:22},{wch:20},{wch:13},{wch:16},{wch:42},{wch:46},{wch:25}
+                    {wch:22},{wch:20},{wch:13},{wch:16},{wch:25},{wch:29},{wch:25}
                 ];
                 const styles=academicExportStyles(XLSX);
                 for(let c=0;c<=lastCol;c++){
@@ -29145,6 +29018,76 @@ window.addEventListener('hashchange', () => {
         })();
 
     </script>
+
+<script id="utom-ca-styled-selectors">
+(function(){
+'use strict';
+const style=document.createElement('style');
+style.textContent=`
+#utomCAWorkspace .utom-ca-select-shell{position:relative;width:100%;min-width:0}
+#utomCAWorkspace .utom-ca-select-trigger{width:100%;min-height:46px;padding:11px 13px;border:1px solid #dce4ee;border-radius:11px;background:#fff;color:#26364d;display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left;font:700 12px Inter,Arial,sans-serif;cursor:pointer;box-shadow:0 2px 7px rgba(25,45,75,.035);transition:.18s}
+#utomCAWorkspace .utom-ca-select-trigger:hover{border-color:#d5a044;box-shadow:0 4px 13px rgba(32,55,85,.08)}
+#utomCAWorkspace .utom-ca-select-trigger:disabled{background:#f1f4f8;color:#9aa5b5;cursor:not-allowed}
+#utomCAWorkspace .utom-ca-select-trigger .value{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#utomCAWorkspace .utom-ca-select-trigger .placeholder{color:#8b97a8}
+#utomCAWorkspace select.utom-ca-native-select{position:absolute!important;width:1px!important;height:1px!important;min-width:0!important;opacity:0!important;pointer-events:none!important;left:0!important;bottom:0!important}
+.utom-ca-select-backdrop{position:fixed;inset:0;z-index:100800;background:rgba(15,27,45,.58);backdrop-filter:blur(5px);display:flex;align-items:center;justify-content:center;padding:16px}
+.utom-ca-select-dialog{width:min(100%,490px);max-height:88dvh;display:flex;flex-direction:column;background:#fff;border:1px solid #e6ebf2;border-radius:19px;overflow:hidden;box-shadow:0 24px 80px rgba(0,0,0,.28);color:#25364d}
+.utom-ca-select-head{padding:17px 19px;background:linear-gradient(135deg,#172b4d,#285b78);color:#fff;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.utom-ca-select-head strong{font-size:14px;font-weight:900}.utom-ca-select-head small{display:block;margin-top:3px;font-size:10px;color:#d6e1ed}
+.utom-ca-select-close{width:34px;height:34px;border:0;border-radius:10px;background:rgba(255,255,255,.13);color:#fff;cursor:pointer}
+.utom-ca-select-search-wrap{padding:13px 16px 10px;border-bottom:1px solid #edf1f5}
+.utom-ca-select-search{width:100%;height:42px;border:1px solid #dce4ee;border-radius:10px;padding:0 13px;font:600 12px Inter,Arial,sans-serif;outline:none;color:#25364d}
+.utom-ca-select-search:focus{border-color:#315a8b;box-shadow:0 0 0 3px rgba(49,90,139,.12)}
+.utom-ca-select-options{overflow:auto;padding:8px;overscroll-behavior:contain}
+.utom-ca-select-option{width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 13px;border:0;border-radius:10px;background:#fff;text-align:left;color:#34465f;font:700 12px Inter,Arial,sans-serif;cursor:pointer}
+.utom-ca-select-option:hover,.utom-ca-select-option.selected{background:#eef5fb;color:#234e78}
+.utom-ca-select-option .check{color:#2f8b58}.utom-ca-select-empty{padding:24px 12px;text-align:center;color:#8793a4;font-size:12px}
+@media(max-width:560px){.utom-ca-select-backdrop{align-items:flex-end;padding:8px}.utom-ca-select-dialog{max-height:82dvh;border-radius:18px 18px 12px 12px}}
+`;
+style.id='utomCAStyledSelectorStyles';document.head.appendChild(style);
+let active=null;
+function close(){if(active){active.remove();active=null;}}
+function installOne(sel){
+ if(sel.dataset.utomStyledPicker==='1')return;
+ const shell=document.createElement('div');shell.className='utom-ca-select-shell';sel.parentNode.insertBefore(shell,sel);shell.appendChild(sel);
+ sel.classList.add('utom-ca-native-select');sel.dataset.utomStyledPicker='1';
+ const label=sel.closest('.utom-ca-field')?.querySelector('label')?.textContent?.trim()||'Select an option';
+ const trigger=document.createElement('button');trigger.type='button';trigger.className='utom-ca-select-trigger';trigger.setAttribute('aria-haspopup','dialog');shell.appendChild(trigger);
+ function sync(){
+  const opt=sel.options[sel.selectedIndex],txt=opt?.textContent?.trim()||sel.options[0]?.textContent?.trim()||'Choose an option';
+  trigger.innerHTML='<span class="value"></span><i class="fas fa-chevron-down"></i>';
+  const v=trigger.querySelector('.value');v.textContent=txt;v.classList.toggle('placeholder',!sel.value);
+  trigger.disabled=sel.disabled;trigger.setAttribute('aria-label',label+': '+txt);
+ }
+ function open(){
+  if(sel.disabled)return;close();
+  const back=document.createElement('div');back.className='utom-ca-select-backdrop';
+  const head=document.createElement('div');head.className='utom-ca-select-head';
+  const info=document.createElement('div'),strong=document.createElement('strong'),small=document.createElement('small'),x=document.createElement('button');
+  strong.textContent=label;small.textContent='Choose an option from the list below';info.append(strong,small);x.type='button';x.className='utom-ca-select-close';x.innerHTML='<i class="fas fa-times"></i>';head.append(info,x);
+  const dialog=document.createElement('div');dialog.className='utom-ca-select-dialog';dialog.setAttribute('role','dialog');dialog.setAttribute('aria-modal','true');
+  const searchWrap=document.createElement('div');searchWrap.className='utom-ca-select-search-wrap';const search=document.createElement('input');search.className='utom-ca-select-search';search.type='search';search.placeholder='Search options...';search.autocomplete='off';searchWrap.appendChild(search);
+  const list=document.createElement('div');list.className='utom-ca-select-options';dialog.append(head,searchWrap,list);back.appendChild(dialog);document.body.appendChild(back);active=back;
+  function render(){
+   const q=search.value.trim().toLowerCase();list.innerHTML='';
+   const opts=[...sel.options].filter((o,i)=>i>0&&!o.disabled&&o.textContent.toLowerCase().includes(q));
+   if(!opts.length){const empty=document.createElement('div');empty.className='utom-ca-select-empty';empty.textContent='No matching options found.';list.appendChild(empty);return;}
+   opts.forEach(o=>{const b=document.createElement('button');b.type='button';b.className='utom-ca-select-option'+(o.value===sel.value?' selected':'');const t=document.createElement('span');t.textContent=o.textContent.trim();b.appendChild(t);if(o.value===sel.value){const c=document.createElement('i');c.className='fas fa-check check';b.appendChild(c);}
+    b.addEventListener('click',()=>{sel.value=o.value;sel.dispatchEvent(new Event('change',{bubbles:true}));sync();close();trigger.focus();});list.appendChild(b);});
+  }
+  render();search.addEventListener('input',render);x.addEventListener('click',close);back.addEventListener('click',e=>{if(e.target===back)close();});
+  const esc=e=>{if(e.key==='Escape'){close();document.removeEventListener('keydown',esc);}};document.addEventListener('keydown',esc);setTimeout(()=>search.focus(),30);
+ }
+ trigger.addEventListener('click',open);sel.addEventListener('change',sync);
+ new MutationObserver(sync).observe(sel,{childList:true,subtree:true,attributes:true,attributeFilter:['disabled']});sync();
+}
+function install(){const root=document.getElementById('utomCAWorkspace');if(root)root.querySelectorAll('select').forEach(installOne);}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',install,{once:true});else install();
+new MutationObserver(install).observe(document.documentElement,{childList:true,subtree:true});
+setTimeout(install,250);setTimeout(install,800);
+})();
+</script>
 
 <script id="utom-admin-scroll-guard">
 (function () {
