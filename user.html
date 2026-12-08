@@ -21697,33 +21697,73 @@ function studentCAName() {
 }
 
 /*
- * CA visibility follows the exact same register-membership rule as Exam Hub.
- * A term link alone does not grant access: the assessment itself must exist
- * and at least one of its assigned registers must contain the signed-in user.
+ * CA access is restricted by the student's actual configured class and the
+ * register(s) attached to the CA. Class fields are read from the same profile
+ * values used by registration: classId, classCode and category.
  */
-function studentCAHasRegisterAccess(assessment) {
+function studentCANormalize(value) {
+    return String(value ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+function studentCAClassValues(source) {
+    if (!source || typeof source !== 'object') return [];
+    const custom = source.customFields || {};
+    const values = [
+        source.classId, source.classCode, source.class, source.category,
+        source.categoryId, source.className, source.classLabel,
+        custom.classId, custom.classCode, custom.class, custom.category,
+        custom.categoryId, custom.className, custom.classLabel
+    ];
+    return [...new Set(values.filter(v => v !== undefined && v !== null && String(v).trim() !== '')
+        .map(studentCANormalize))];
+}
+
+function studentCAStudentClassValues() {
+    return studentCAClassValues(userData);
+}
+
+function studentCAIdsFrom(value) {
+    if (Array.isArray(value)) return value.map(v => typeof v === 'object' && v ? (v.id ?? v.value ?? v.key) : v).filter(v => v != null).map(String);
+    if (value && typeof value === 'object') return Object.entries(value).flatMap(([key, item]) => {
+        if (item === true || item === 1) return [String(key)];
+        if (typeof item === 'string' || typeof item === 'number') return [String(item)];
+        if (item && typeof item === 'object') return [String(item.id ?? item.registerId ?? key)];
+        return [];
+    });
+    return value == null || value === '' ? [] : [String(value)];
+}
+
+function studentCAHasRegisterAccess(assessment, link = {}) {
     if (!assessment || !currentUser?.uid) return false;
+    const assignedRegisters = [...new Set([
+        ...studentCAIdsFrom(assessment.registerIds),
+        ...studentCAIdsFrom(link.registerIds),
+        ...studentCAIdsFrom(assessment.registerId),
+        ...studentCAIdsFrom(link.registerId)
+    ])];
+    if (!assignedRegisters.length) return false;
 
-    // Keep the same access rule as Exam Hub: the student must belong to at
-    // least one register explicitly assigned to this assessment.
-    const raw = assessment.registerIds;
-    let assignedRegisters = [];
+    const studentClasses = studentCAStudentClassValues();
+    const configuredClassValues = [
+        ...studentCAClassValues(assessment), ...studentCAClassValues(link)
+    ];
+    // If the CA or its term link specifies a class, the student must match it.
+    if (configuredClassValues.length &&
+        (!studentClasses.length || !configuredClassValues.some(v => studentClasses.includes(v)))) return false;
 
-    if (Array.isArray(raw)) {
-        assignedRegisters = raw;
-    } else if (raw && typeof raw === 'object') {
-        // Firebase may return register IDs as an object map instead of an array.
-        assignedRegisters = Object.entries(raw).flatMap(([key, value]) => {
-            if (value === true || value === 1) return [key];
-            if (typeof value === 'string' || typeof value === 'number') return [String(value)];
-            if (value && typeof value === 'object' && value.id != null) return [String(value.id)];
-            return [];
-        });
-    }
-
-    return assignedRegisters.some(registerId =>
-        registerId != null && userRegisterIds.has(String(registerId))
-    );
+    return assignedRegisters.some(registerId => {
+        if (!userRegisterIds.has(String(registerId))) return false;
+        const register = (allRegisters || []).find(r => String(r.id) === String(registerId));
+        if (!register) return false;
+        const registerClasses = studentCAClassValues(register);
+        // Register-level class configuration is also authoritative.
+        if (registerClasses.length) {
+            return studentClasses.length > 0 && registerClasses.some(v => studentClasses.includes(v));
+        }
+        // Older registers without explicit class metadata remain protected by
+        // exact membership in that register, not by a general course match.
+        return true;
+    });
 }
 
 function studentCAProfileDetails() {
@@ -21751,6 +21791,16 @@ function studentCAProfileDetails() {
     };
 }
 
+function studentCAComponentLabel(assessment, link) {
+    const raw = String(link?.component || link?.assessmentType || link?.slot ||
+        assessment?.caComponent || assessment?.component || assessment?.type || 'Assessment').trim();
+    const normalized = raw.toLowerCase();
+    if (normalized.includes('assign')) return 'Assignment';
+    if (normalized.includes('mock')) return 'Mock Exam';
+    if (normalized.includes('end') || normalized.includes('term test') || normalized.includes('test')) return 'End of Term Test';
+    return raw || 'Assessment';
+}
+
 function studentCACollectRows() {
     const years = [];
     let hasAnyCA = false;
@@ -21761,47 +21811,48 @@ function studentCACollectRows() {
                 .map(([id, link]) => ({ id, ...(link || {}) }))
                 .filter(link => String(link.role || 'ca').toLowerCase() === 'ca')
                 .map(link => ({ link, assessment: studentCAAssessmentFor(link.id) }))
-                // Match Exam Hub: assessments outside the student's own registers are invisible.
-                .filter(item => studentCAHasRegisterAccess(item.assessment));
+                .filter(item => item.assessment && studentCAHasRegisterAccess(item.assessment, item.link));
             if (links.length) hasAnyCA = true;
             const assessments = links.map(({ link, assessment }) => {
                 const response = studentCAResponseFor(link.id);
-                const maximum = Number(assessment?.totalMarks) || 0;
-                const score = response ? Number(response.score) || 0 : 0;
+                const maximum = Number(assessment?.totalMarks ?? assessment?.maximumMarks ?? link.maximumMarks) || 0;
+                const score = response ? Number(response.score ?? response.totalScore) || 0 : 0;
                 return {
                     id: link.id,
                     name: assessment?.name || assessment?.title || 'Assessment',
                     type: assessment?.type || 'assessment',
-                    score,
-                    maximum,
-                    submitted: !!response
+                    component: studentCAComponentLabel(assessment, link),
+                    score, maximum, submitted: !!response,
+                    responseDate: response?.submittedAt || response?.completedAt || response?.updatedAt || null,
+                    assessmentCode: assessment?.code || assessment?.assessmentCode || '',
+                    instructions: assessment?.instructions || assessment?.description || ''
                 };
             });
-
-            // Do not expose an empty term, or a term whose assessments are all
-            // assigned to registers the signed-in student does not belong to.
             if (!assessments.length) return;
-
             let earned = 0, available = 0;
-            assessments.forEach(item => {
-                available += item.maximum;
-                if (item.submitted) earned += item.score;
-            });
+            assessments.forEach(item => { available += item.maximum; if (item.submitted) earned += item.score; });
             const caMaximum = Number(term.caMaximum) || 0;
             const termScore = available > 0 ? (earned / available) * caMaximum : 0;
-            terms.push({
-                id: term.id,
-                name: term.name || 'Untitled term',
-                caMaximum,
-                earned,
-                available,
-                termScore,
-                assessments
-            });
+            terms.push({ id: term.id, name: term.name || 'Untitled term', caMaximum, earned, available, termScore, assessments });
         });
         if (terms.length) years.push({ year: year.year, terms });
     });
     return { years, hasAnyCA };
+}
+
+function studentCAProfileExtendedDetails() {
+    const custom = userData?.customFields || {};
+    const pick = (...values) => values.find(v => v !== undefined && v !== null && String(v).trim() !== '') || '—';
+    return {
+        ...studentCAProfileDetails(),
+        qualification: pick(custom.qualificationName, custom.qualification, userData?.qualificationName, userData?.qualification),
+        programme: pick(custom.programName, custom.programmeName, custom.program, custom.programId, userData?.programName),
+        intake: pick(custom.intakeName, custom.intake, custom.intakeId),
+        className: pick(custom.classCode, custom.className, custom.class, custom.category),
+        year: pick(custom.year),
+        studyMode: pick(custom.studyMode),
+        term: pick(custom.termInYear, custom.cumulativeTerm)
+    };
 }
 
 function renderStudentCAResults() {
@@ -21813,194 +21864,129 @@ function renderStudentCAResults() {
     }
     const collected = studentCACollectRows();
     if (!collected.hasAnyCA) {
-        studentCAExportRows = [];
-        studentCAExportSummary = null;
-        container.innerHTML = `
-            <div class="ca-results-empty">
-                <i class="fas fa-clipboard-list"></i>
-                <h3>No continuous assessment available yet</h3>
-                <p>No continuous assessments have been assigned to any of your class registers yet. Assessments and terms will appear here when they are linked to a register that includes you.</p>
-                <button type="button" id="studentCAViewSubmittedBtn"><i class="fas fa-file-alt"></i> View Submitted Assessments</button>
-            </div>`;
+        studentCAExportRows = []; studentCAExportSummary = null;
+        container.innerHTML = `<div class="ca-results-empty"><i class="fas fa-clipboard-list"></i><h3>No continuous assessment available yet</h3><p>No CA has been configured for a class register that includes your student profile. Only assessments assigned to your configured class and register will appear here.</p><button type="button" id="studentCAViewSubmittedBtn"><i class="fas fa-file-alt"></i> View Submitted Assessments</button></div>`;
         document.getElementById('studentCAViewSubmittedBtn')?.addEventListener('click', () => showPage('assessmentHistory'));
         return;
     }
 
-    let totalTermScore = 0;
-    let totalTermMaximum = 0;
+    let totalTermScore = 0, totalTermMaximum = 0;
     const exportRows = [];
     let html = '';
     collected.years.forEach(year => {
         html += `<div style="margin:15px 0 8px;font-size:.78rem;font-weight:900;color:var(--gold-dark);letter-spacing:.4px;"><i class="fas fa-calendar-alt"></i> ACADEMIC YEAR ${escapeHtml(String(year.year))}</div>`;
         year.terms.forEach(term => {
-            totalTermScore += term.termScore;
-            totalTermMaximum += term.caMaximum;
+            totalTermScore += term.termScore; totalTermMaximum += term.caMaximum;
             html += `<section class="ca-term-card"><div class="ca-term-card-head"><div><strong>${escapeHtml(term.name)}</strong><small>${term.assessments.length} continuous assessment${term.assessments.length === 1 ? '' : 's'}</small></div><div class="ca-term-score">${term.termScore.toFixed(2)} / ${term.caMaximum.toFixed(2)}</div></div>`;
-            if (!term.assessments.length) {
-                html += `<div class="ca-assessment-row"><div><div class="ca-assessment-name">No CA assessment linked to this term</div><div class="ca-assessment-type">Awaiting assessment setup</div></div><div class="ca-assessment-score">—</div></div>`;
-                exportRows.push({ year: year.year, term: term.name, name: 'No CA assessment linked', score: '—', maximum: '—', status: 'Awaiting setup', kind: 'empty' });
-            } else {
-                term.assessments.forEach(item => {
-                    html += `<div class="ca-assessment-row"><div><div class="ca-assessment-name">${escapeHtml(item.name)}</div><div class="ca-assessment-type">${escapeHtml(item.type)}</div></div><div class="ca-assessment-score">${item.submitted ? item.score : '—'} / ${item.maximum}<small>${item.submitted ? 'Submitted' : 'Not submitted'}</small></div></div>`;
-                    exportRows.push({ year: year.year, term: term.name, name: item.name, score: item.submitted ? item.score : 0, maximum: item.maximum, status: item.submitted ? 'Submitted' : 'Not submitted', kind: 'assessment' });
-                });
-            }
-            html += `</section>`;
-            exportRows.push({ year: year.year, term: term.name, name: 'TERM CA TOTAL', score: term.termScore.toFixed(2), maximum: term.caMaximum.toFixed(2), status: 'Calculated', kind: 'subtotal' });
+            term.assessments.forEach(item => {
+                const scoreText = item.submitted ? `${item.score} / ${item.maximum}` : `— / ${item.maximum}`;
+                html += `<div class="ca-assessment-row"><div><div class="ca-assessment-name">${escapeHtml(item.name)}</div><div class="ca-assessment-type">${escapeHtml(item.component)} · ${escapeHtml(item.type)}</div>${item.assessmentCode ? `<div class="ca-assessment-type">Code: ${escapeHtml(item.assessmentCode)}</div>` : ''}${item.instructions ? `<div class="ca-assessment-type">${escapeHtml(item.instructions)}</div>` : ''}</div><div class="ca-assessment-score">${scoreText}<small>${item.submitted ? 'Submitted' : 'Not submitted'}</small></div></div>`;
+                exportRows.push({ year: year.year, term: term.name, component: item.component, name: item.name, score: item.submitted ? item.score : '—', maximum: item.maximum, status: item.submitted ? 'Submitted' : 'Not submitted', kind: 'assessment' });
+            });
+            html += `<div class="ca-assessment-row" style="background:var(--gold-light);"><div><div class="ca-assessment-name">TERM CA TOTAL</div><div class="ca-assessment-type">Calculated from the assessments configured for this term</div></div><div class="ca-assessment-score">${term.termScore.toFixed(2)} / ${term.caMaximum}<small>Calculated</small></div></div></section>`;
+            exportRows.push({ year: year.year, term: term.name, component: 'Term Total', name: 'TERM CA TOTAL', score: term.termScore.toFixed(2), maximum: term.caMaximum, status: 'Calculated', kind: 'subtotal' });
         });
     });
     const percentage = totalTermMaximum > 0 ? (totalTermScore / totalTermMaximum) * 100 : 0;
     studentCAExportRows = exportRows;
     studentCAExportSummary = { totalTermScore, totalTermMaximum, percentage };
     html += `<div class="ca-results-summary"><h3><i class="fas fa-award"></i> Overall CA Score Sheet</h3><div class="ca-results-summary-grid"><div class="ca-results-summary-item"><small>Total CA Score</small><strong>${totalTermScore.toFixed(2)}</strong></div><div class="ca-results-summary-item"><small>Available Marks</small><strong>${totalTermMaximum.toFixed(2)}</strong></div><div class="ca-results-summary-item"><small>Overall Percentage</small><strong>${percentage.toFixed(2)}%</strong></div></div></div>`;
-    html += `<button type="button" class="ca-results-download" id="downloadStudentCAPngBtn"><i class="fas fa-download"></i> Download A4 CA Score Sheet (PNG)</button>`;
+    html += `<button type="button" class="ca-results-download" id="downloadStudentCAPngBtn"><i class="fas fa-download"></i> Download Landscape CA Score Sheet (PNG)</button>`;
     container.innerHTML = html;
     document.getElementById('downloadStudentCAPngBtn')?.addEventListener('click', downloadStudentCAScoreSheetPNG);
 }
 
 async function downloadStudentCAScoreSheetPNG() {
     if (!studentCAExportRows.length || !studentCAExportSummary) return;
-    const width = 2480, height = 3508;
-    const canvas = document.createElement('canvas');
-    canvas.width = width; canvas.height = height;
+    const width = 3508, margin = 150, right = width - margin, contentWidth = right - margin;
+    const rows = studentCAExportRows;
+    const rowHeight = Math.max(62, Math.min(105, Math.floor(950 / Math.max(rows.length, 1))));
+    const headerHeight = 370, detailsHeight = 370, tableTop = 850;
+    const tableHeaderHeight = 92, summaryHeight = 210, footerHeight = 130;
+    const height = Math.max(2480, tableTop + tableHeaderHeight + rows.length * rowHeight + summaryHeight + footerHeight + 100);
+    const canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height;
     const ctx = canvas.getContext('2d');
     if (!ctx) { addNotification('danger', 'Your browser could not prepare the score sheet image.'); return; }
-
-    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, width, height);
-    const margin = 150, right = width - margin, contentWidth = right - margin;
-    const rows = studentCAExportRows;
-    const fixedTop = 1350, footerSpace = 330;
-    const rowHeight = Math.max(19, Math.min(62, Math.floor((height - fixedTop - footerSpace) / Math.max(rows.length, 1))));
-    const fontSize = Math.max(14, Math.min(27, Math.floor(rowHeight * 0.43)));
-    const name = studentCAName();
-    const generated = new Date().toLocaleString();
-
-    // Premium UTOM score-sheet header.
-    const headerGrad = ctx.createLinearGradient(margin, 80, right, 560);
-    headerGrad.addColorStop(0, '#202938'); headerGrad.addColorStop(0.58, '#39465a'); headerGrad.addColorStop(1, '#d4952a');
-    ctx.fillStyle = headerGrad; ctx.fillRect(margin, 90, contentWidth, 440);
-    ctx.fillStyle = '#f5b042'; ctx.fillRect(margin, 90, 18, 440);
-    ctx.textAlign = 'left'; ctx.fillStyle = '#ffffff'; ctx.font = '900 78px Arial';
-    ctx.fillText('UTOM', margin + 70, 220);
-    ctx.font = '700 34px Arial'; ctx.fillStyle = '#ffe2b0';
-    ctx.fillText('STUDENT CONTINUOUS ASSESSMENT', margin + 70, 300);
-    ctx.font = '500 26px Arial'; ctx.fillStyle = 'rgba(255,255,255,.86)';
-    ctx.fillText('OFFICIAL ACADEMIC SCORE SHEET', margin + 70, 365);
-    ctx.textAlign = 'right'; ctx.font = '600 23px Arial'; ctx.fillStyle = '#ffffff';
-    ctx.fillText('GENERATED ' + generated.toUpperCase(), right - 55, 470);
-
-    // Large student identity panel: name is the most prominent item on the sheet.
-    const profile = studentCAProfileDetails();
-    // The student's college is stored by collegeId in the registration profile.
-    // Resolve that ID to its configured college name for the official score sheet.
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, width, height);
+    const profile = studentCAProfileExtendedDetails();
     if (profile.college === '—' && userData?.customFields?.collegeId) {
-        try {
-            const registrationSetup = await loadProfileRegSetup();
-            const collegeRecord = registrationSetup?.colleges?.[userData.customFields.collegeId];
-            profile.college = collegeRecord?.name || collegeRecord?.collegeName ||
-                collegeRecord?.title || userData.customFields.collegeId;
-        } catch (collegeLookupError) {
-            console.warn('Could not resolve student college for CA score sheet:', collegeLookupError);
-        }
+        try { const setup = await loadProfileRegSetup(); const c = setup?.colleges?.[userData.customFields.collegeId]; profile.college = c?.name || c?.collegeName || c?.title || userData.customFields.collegeId; } catch (e) { console.warn('College lookup failed:', e); }
     }
-    let y = 635;
-    ctx.textAlign = 'left'; ctx.fillStyle = '#202938'; ctx.font = '800 31px Arial';
-    ctx.fillText('STUDENT DETAILS', margin, y);
-    y += 38;
+    const generated = new Date().toLocaleString();
+    const grad = ctx.createLinearGradient(margin, 70, right, 420);
+    grad.addColorStop(0, '#202938'); grad.addColorStop(.62, '#39465a'); grad.addColorStop(1, '#d4952a');
+    ctx.fillStyle = grad; ctx.fillRect(margin, 70, contentWidth, headerHeight);
+    ctx.fillStyle = '#f5b042'; ctx.fillRect(margin, 70, 20, headerHeight);
+    ctx.textAlign = 'left'; ctx.fillStyle = '#fff'; ctx.font = '900 76px Arial'; ctx.fillText('UTOM', margin + 65, 185);
+    ctx.fillStyle = '#ffe2b0'; ctx.font = '800 43px Arial'; ctx.fillText('STUDENT CONTINUOUS ASSESSMENT', margin + 65, 265);
+    ctx.fillStyle = '#fff'; ctx.font = '500 27px Arial'; ctx.fillText('OFFICIAL ACADEMIC SCORE SHEET', margin + 65, 325);
+    ctx.textAlign = 'right'; ctx.font = '600 22px Arial'; ctx.fillText(`GENERATED ${generated.toUpperCase()}`, right - 55, 390);
 
-    const profilePanelHeight = 455;
-    ctx.fillStyle = '#f5f7fa'; ctx.fillRect(margin, y, contentWidth, profilePanelHeight);
-    ctx.strokeStyle = '#dce2e9'; ctx.lineWidth = 3; ctx.strokeRect(margin, y, contentWidth, profilePanelHeight);
-    ctx.fillStyle = '#d4952a'; ctx.fillRect(margin, y, 14, profilePanelHeight);
-
-    ctx.fillStyle = '#667085'; ctx.font = '700 25px Arial';
-    ctx.fillText('STUDENT FULL NAME', margin + 42, y + 62);
-    ctx.fillStyle = '#172334';
-    let nameFontSize = 88;
-    ctx.font = `900 ${nameFontSize}px Arial`;
-    while (ctx.measureText(profile.name).width > contentWidth - 100 && nameFontSize > 42) {
-        nameFontSize -= 4;
-        ctx.font = `900 ${nameFontSize}px Arial`;
-    }
-    ctx.fillText(profile.name, margin + 42, y + 158, contentWidth - 90);
-
-    // Clear identity fields in a two-column layout.
-    const detailTop = y + 225;
-    const leftX = margin + 42;
-    const rightX = margin + contentWidth * 0.53;
-    const detailRows = [
-        { x: leftX,  top: detailTop,       label: 'EXAM / STUDENT NUMBER', value: profile.examNumber },
-        { x: rightX, top: detailTop,       label: 'NRC NUMBER',             value: profile.nrc },
-        { x: leftX,  top: detailTop + 105, label: 'COLLEGE / INSTITUTION',  value: profile.college },
-        { x: rightX, top: detailTop + 105, label: 'EMAIL ADDRESS',          value: profile.email }
+    let y = 500;
+    ctx.textAlign = 'left'; ctx.fillStyle = '#202938'; ctx.font = '800 31px Arial'; ctx.fillText('STUDENT & PROGRAMME DETAILS', margin, y);
+    y += 28; ctx.fillStyle = '#f5f7fa'; ctx.fillRect(margin, y, contentWidth, detailsHeight - 35);
+    ctx.strokeStyle = '#dce2e9'; ctx.lineWidth = 2; ctx.strokeRect(margin, y, contentWidth, detailsHeight - 35);
+    ctx.fillStyle = '#d4952a'; ctx.fillRect(margin, y, 14, detailsHeight - 35);
+    const detailItems = [
+        ['STUDENT FULL NAME', profile.name], ['EXAM / STUDENT NUMBER', profile.examNumber],
+        ['NRC NUMBER', profile.nrc], ['COLLEGE / INSTITUTION', profile.college],
+        ['QUALIFICATION', profile.qualification], ['PROGRAMME', profile.programme],
+        ['INTAKE', profile.intake], ['CLASS / CATEGORY', profile.className],
+        ['YEAR OF STUDY', profile.year], ['STUDY MODE', profile.studyMode],
+        ['TERM', profile.term], ['EMAIL ADDRESS', profile.email]
     ];
-    detailRows.forEach(detail => {
-        ctx.fillStyle = '#667085'; ctx.font = '700 20px Arial';
-        ctx.fillText(detail.label, detail.x, detail.top);
-        ctx.fillStyle = '#202938'; ctx.font = '800 27px Arial';
-        ctx.fillText(String(detail.value || '—'), detail.x, detail.top + 42, contentWidth * 0.40);
+    const cellW = contentWidth / 4, cellH = 94;
+    detailItems.forEach((item, i) => {
+        const col = i % 4, row = Math.floor(i / 4), x = margin + 38 + col * cellW, yy = y + 55 + row * cellH;
+        ctx.textAlign = 'left'; ctx.fillStyle = '#667085'; ctx.font = '700 17px Arial'; ctx.fillText(item[0], x, yy);
+        ctx.fillStyle = '#202938'; ctx.font = i === 0 ? '900 27px Arial' : '700 22px Arial';
+        let value = String(item[1] || '—'); if (ctx.measureText(value).width > cellW - 55) { while (value.length > 5 && ctx.measureText(value + '…').width > cellW - 55) value = value.slice(0, -1); value += '…'; }
+        ctx.fillText(value, x, yy + 34);
     });
-    y += profilePanelHeight + 55;
 
-    // Score table with dynamic row sizing so the complete sheet stays on one A4 page.
-    const col = [margin, margin + contentWidth * .22, margin + contentWidth * .67, margin + contentWidth * .79, margin + contentWidth * .90, right];
-    const tableHeaderH = Math.max(48, Math.min(78, rowHeight + 18));
-    ctx.fillStyle = '#263447'; ctx.fillRect(margin, y, contentWidth, tableHeaderH);
-    ctx.fillStyle = '#ffffff'; ctx.font = `800 ${Math.max(17, fontSize)}px Arial`; ctx.textAlign = 'left';
-    ctx.fillText('TERM', col[0] + 18, y + tableHeaderH * .64);
-    ctx.fillText('ASSESSMENT NAME', col[1] + 18, y + tableHeaderH * .64);
-    ctx.textAlign = 'center'; ctx.fillText('SCORE', (col[2] + col[3]) / 2, y + tableHeaderH * .64);
-    ctx.fillText('MAX', (col[3] + col[4]) / 2, y + tableHeaderH * .64);
-    ctx.fillText('STATUS', (col[4] + col[5]) / 2, y + tableHeaderH * .64);
-    y += tableHeaderH;
-
-    let previousTerm = '';
+    y = tableTop;
+    ctx.fillStyle = '#202938'; ctx.font = '800 31px Arial'; ctx.textAlign = 'left'; ctx.fillText('CONTINUOUS ASSESSMENT DETAILS', margin, y - 35);
+    const columns = [
+        { title: 'ACADEMIC YEAR', x: margin, w: contentWidth * .13, align: 'left' },
+        { title: 'TERM', x: margin + contentWidth * .13, w: contentWidth * .13, align: 'left' },
+        { title: 'COMPONENT', x: margin + contentWidth * .26, w: contentWidth * .17, align: 'left' },
+        { title: 'SELECTED ASSESSMENT', x: margin + contentWidth * .43, w: contentWidth * .27, align: 'left' },
+        { title: 'SCORE', x: margin + contentWidth * .70, w: contentWidth * .09, align: 'center' },
+        { title: 'MAX MARKS', x: margin + contentWidth * .79, w: contentWidth * .10, align: 'center' },
+        { title: 'STATUS', x: margin + contentWidth * .89, w: contentWidth * .11, align: 'center' }
+    ];
+    ctx.fillStyle = '#263447'; ctx.fillRect(margin, y, contentWidth, tableHeaderHeight);
+    ctx.fillStyle = '#fff'; ctx.font = '800 19px Arial';
+    columns.forEach(c => { ctx.textAlign = c.align; ctx.fillText(c.title, c.align === 'center' ? c.x + c.w / 2 : c.x + 18, y + 58, c.w - 22); });
+    y += tableHeaderHeight;
     rows.forEach((row, index) => {
-        const h = rowHeight;
-        if (row.kind === 'subtotal') ctx.fillStyle = '#fff3df';
-        else ctx.fillStyle = index % 2 ? '#f7f9fc' : '#ffffff';
-        ctx.fillRect(margin, y, contentWidth, h);
-        ctx.strokeStyle = '#e3e8ef'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(margin, y + h); ctx.lineTo(right, y + h); ctx.stroke();
-        ctx.fillStyle = row.kind === 'subtotal' ? '#9a5a00' : '#344054';
-        ctx.font = `${row.kind === 'subtotal' ? '800' : '600'} ${fontSize}px Arial`;
-        const baseline = y + h * .66;
-        const termText = row.term === previousTerm ? '' : String(row.term || '');
-        ctx.textAlign = 'left';
-        if (termText) ctx.fillText(termText, col[0] + 18, baseline, col[1] - col[0] - 30);
-        const assessmentText = row.kind === 'subtotal' ? 'TERM CONTINUOUS ASSESSMENT TOTAL' : row.name;
-        ctx.fillText(String(assessmentText || '').replace(/\s+/g, ' '), col[1] + 18, baseline, col[2] - col[1] - 30);
-        ctx.textAlign = 'center';
-        ctx.fillText(String(row.score ?? '—'), (col[2] + col[3]) / 2, baseline);
-        ctx.fillText(String(row.maximum ?? '—'), (col[3] + col[4]) / 2, baseline);
-        ctx.font = `600 ${Math.max(12, fontSize - 3)}px Arial`;
-        ctx.fillText(String(row.status || ''), (col[4] + col[5]) / 2, baseline, col[5] - col[4] - 10);
-        previousTerm = row.term;
-        y += h;
+        const subtotal = row.kind === 'subtotal';
+        ctx.fillStyle = subtotal ? '#fff0d5' : (index % 2 ? '#f7f9fc' : '#fff');
+        ctx.fillRect(margin, y, contentWidth, rowHeight);
+        ctx.strokeStyle = '#e3e8ef'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(margin, y + rowHeight); ctx.lineTo(right, y + rowHeight); ctx.stroke();
+        ctx.fillStyle = subtotal ? '#925500' : '#344054'; ctx.font = `${subtotal ? '800' : '600'} 22px Arial`;
+        const vals = [row.year, row.term, row.component || '—', row.name, row.score, row.maximum, row.status];
+        columns.forEach((c, i) => {
+            ctx.textAlign = c.align;
+            let value = String(vals[i] ?? '—').replace(/\s+/g, ' ');
+            if (ctx.measureText(value).width > c.w - 30) { while (value.length > 4 && ctx.measureText(value + '…').width > c.w - 30) value = value.slice(0, -1); value += '…'; }
+            ctx.fillText(value, c.align === 'center' ? c.x + c.w / 2 : c.x + 18, y + rowHeight * .62, c.w - 24);
+        });
+        y += rowHeight;
     });
-
-    // Final total panel.
-    y += 35;
-    const summaryHeight = 220;
+    y += 34;
     ctx.fillStyle = '#202938'; ctx.fillRect(margin, y, contentWidth, summaryHeight);
-    ctx.fillStyle = '#f5b042'; ctx.fillRect(margin, y, 14, summaryHeight);
-    ctx.fillStyle = '#ffffff'; ctx.textAlign = 'left'; ctx.font = '800 32px Arial';
-    ctx.fillText('FINAL CA SCORE', margin + 48, y + 62);
-    const summaryCols = [margin + 48, margin + contentWidth * .39, margin + contentWidth * .69];
-    const labels = ['TOTAL SCORE', 'AVAILABLE MARKS', 'OVERALL RESULT'];
+    ctx.fillStyle = '#f5b042'; ctx.fillRect(margin, y, 15, summaryHeight);
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.font = '800 30px Arial'; ctx.fillText('FINAL CA SUMMARY', margin + 45, y + 55);
+    const summaryCols = [margin + 55, margin + contentWidth * .38, margin + contentWidth * .69];
+    const labels = ['TOTAL CA SCORE', 'AVAILABLE MARKS', 'OVERALL PERCENTAGE'];
     const values = [studentCAExportSummary.totalTermScore.toFixed(2), studentCAExportSummary.totalTermMaximum.toFixed(2), studentCAExportSummary.percentage.toFixed(2) + '%'];
-    for (let i = 0; i < 3; i++) {
-        ctx.fillStyle = '#d4dbe5'; ctx.font = '600 20px Arial'; ctx.fillText(labels[i], summaryCols[i], y + 118);
-        ctx.fillStyle = '#ffffff'; ctx.font = '900 36px Arial'; ctx.fillText(values[i], summaryCols[i], y + 170);
-    }
-    y += summaryHeight + 80;
-    ctx.fillStyle = '#667085'; ctx.textAlign = 'center'; ctx.font = '600 20px Arial';
-    ctx.fillText('UTOM · Student Academic Records', width / 2, Math.min(height - 100, y));
-    ctx.fillStyle = '#d4952a'; ctx.fillRect(margin, height - 75, contentWidth, 5);
-
+    for (let i = 0; i < 3; i++) { ctx.fillStyle = '#d4dbe5'; ctx.font = '600 19px Arial'; ctx.fillText(labels[i], summaryCols[i], y + 112); ctx.fillStyle = '#fff'; ctx.font = '900 38px Arial'; ctx.fillText(values[i], summaryCols[i], y + 168); }
+    ctx.fillStyle = '#667085'; ctx.textAlign = 'center'; ctx.font = '600 19px Arial'; ctx.fillText('UTOM · Student Academic Records', width / 2, height - 58);
+    ctx.fillStyle = '#d4952a'; ctx.fillRect(margin, height - 30, contentWidth, 5);
     const link = document.createElement('a');
-    link.download = `UTOM_CA_Score_Sheet_${(name || 'Student').replace(/[^a-z0-9]+/gi, '_')}.png`;
-    link.href = canvas.toDataURL('image/png');
-    document.body.appendChild(link); link.click(); link.remove();
+    link.download = `UTOM_CA_Landscape_Score_Sheet_${(profile.name || 'Student').replace(/[^a-z0-9]+/gi, '_')}.png`;
+    link.href = canvas.toDataURL('image/png'); document.body.appendChild(link); link.click(); link.remove();
 }
 
 document.getElementById('backFromCAResultsBtn')?.addEventListener('click', () => showPage('home'));
