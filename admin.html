@@ -8689,7 +8689,7 @@ body.dark-mode .popup-user-list { border-color:#3a3a3a; background:#242424; }
                             <div class="academic-picker-title-wrap"><h3 id="academicFolderPickerTitle">Select assessment folder</h3><p>Choose a folder to view the assessments stored inside it.</p></div>
                             <button type="button" class="academic-modal-close" data-academic-close-picker aria-label="Close"><i class="fas fa-times"></i></button>
                         </div>
-                        <div class="academic-picker-search"><i class="fas fa-search"></i><input id="academicFolderSearch" type="search" placeholder="Search assessment folders..." autocomplete="off"><button type="button" class="academic-picker-search-button" id="academicFolderSearchButton">Search</button></div>
+                        <div class="academic-picker-search"><i class="fas fa-search"></i><input id="academicFolderSearch" type="search" placeholder="Search assessment folders..." autocomplete="off"></div>
                         <div id="academicFolderPickerList" class="academic-picker-list"></div>
                         <div class="academic-picker-footer"><span id="academicFolderPickerCount">0 folders</span><button type="button" class="btn-outline" data-academic-close-picker>Cancel</button></div>
                     </div>
@@ -8704,7 +8704,7 @@ body.dark-mode .popup-user-list { border-color:#3a3a3a; background:#242424; }
                             <button type="button" class="academic-modal-close" data-academic-close-picker aria-label="Close"><i class="fas fa-times"></i></button>
                         </div>
                         <div class="academic-picker-breadcrumb" id="academicAssessmentFolderBreadcrumb"></div>
-                        <div class="academic-picker-search"><i class="fas fa-search"></i><input id="academicAssessmentSearch" type="search" placeholder="Search assessments in this folder..." autocomplete="off"><button type="button" class="academic-picker-search-button" id="academicAssessmentSearchButton">Search</button></div>
+                        <div class="academic-picker-search"><i class="fas fa-search"></i><input id="academicAssessmentSearch" type="search" placeholder="Search assessments in this folder..." autocomplete="off"></div>
                         <div id="academicAssessmentPickerList" class="academic-picker-list"></div>
                         <div class="academic-picker-footer academic-assessment-picker-footer"><span id="academicAssessmentPickerCount">0 assessments</span><div><button type="button" class="btn-outline" data-academic-close-picker>Cancel</button><button type="button" class="btn-primary" id="academicConfirmAssessmentSelection" disabled><i class="fas fa-check"></i> Done</button></div></div>
                     </div>
@@ -10189,7 +10189,6 @@ body.dark-mode .popup-user-list { border-color:#3a3a3a; background:#242424; }
 .academic-picker-search:focus-within{border-color:#e5a43b;box-shadow:0 0 0 3px #f5b04220;background:#fff}
 .academic-picker-search i{color:#a0a4b0;font-size:12px}
 .academic-picker-search input{width:100%;height:42px;border:0;outline:0;background:transparent;color:#282d3b;font-size:12px}
-.academic-picker-search-button{flex:0 0 auto;border:0;border-radius:8px;background:#1f4774;color:#fff;padding:9px 14px;font-size:11px;font-weight:800;cursor:pointer}.academic-picker-search-button:hover{background:#17385f}
 .academic-picker-list{padding:2px 16px 14px;overflow:auto;min-height:130px;max-height:48dvh;-webkit-overflow-scrolling:touch}
 .academic-picker-item{width:100%;display:flex;align-items:center;gap:12px;padding:12px;border:1px solid #edf0f3;border-radius:13px;background:#fff;text-align:left;margin:0 0 8px;cursor:pointer;transition:.18s}
 .academic-picker-item:hover{border-color:#f0c77f;background:#fffaf2;transform:translateY(-1px)}
@@ -26284,31 +26283,35 @@ window.addEventListener('hashchange', () => {
 
         function academicNormalizeAssessmentList(raw){
             if(!raw || typeof raw !== 'object') return [];
-            return Object.entries(raw)
-                .filter(([,value])=>value && typeof value === 'object')
-                .map(([id,value])=>({id,...value}));
+            // Firebase child keys are the authoritative IDs. Keep them last so
+            // a legacy `id` property inside a record cannot break selection.
+            const source = Array.isArray(raw) ? raw.map((value,index)=>[String(index),value]) : Object.entries(raw);
+            return source.filter(([,value])=>value && typeof value === 'object')
+                .map(([id,value])=>({...value,id:String(id)}));
         }
         function academicNormalizeFolderList(raw){
             if(!raw || typeof raw !== 'object') return [];
-            return Object.entries(raw)
-                .filter(([,value])=>value && typeof value === 'object')
-                .map(([id,value])=>({id,...value}));
+            const source = Array.isArray(raw) ? raw.map((value,index)=>[String(index),value]) : Object.entries(raw);
+            return source.filter(([,value])=>value && typeof value === 'object')
+                .map(([id,value])=>({...value,id:String(id)}));
         }
         function academicAssessmentFolderToken(assessment){
-            const folder=assessment?.folder;
+            const folder=assessment?.folder ?? assessment?.assessmentFolder ?? assessment?.folderName ?? assessment?.assessmentFolderName;
             const token=assessment?.folderId ?? assessment?.folderID ??
-                assessment?.assessmentFolderId ?? assessment?.folder_id ??
-                (folder && typeof folder === 'object' ? (folder.id ?? folder.folderId ?? folder.key) : folder) ?? '';
+                assessment?.assessmentFolderId ?? assessment?.assessmentFolderID ?? assessment?.folder_id ??
+                (folder && typeof folder === 'object' ? (folder.id ?? folder.folderId ?? folder.folderID ?? folder.key ?? folder.name) : folder) ?? '';
             return String(token||'').trim();
         }
         function academicAssessmentBelongsToFolder(assessment, folderId){
             if(folderId === '__all__') return true;
             const token=academicAssessmentFolderToken(assessment);
+            const normalized=token.toLocaleLowerCase();
             const folderMatch=assessmentFolders.find(f=>String(f.id)===token ||
-                (String(f.name||'').trim() && String(f.name).trim().toLowerCase()===token.toLowerCase()));
+                (String(f.name||'').trim() && String(f.name).trim().toLocaleLowerCase()===normalized));
             if(folderId === '__unfiled__') return !token || !folderMatch;
             const selectedFolder=assessmentFolders.find(f=>String(f.id)===String(folderId));
-            return token===String(folderId) || (!!selectedFolder && token.toLowerCase()===String(selectedFolder.name||'').trim().toLowerCase());
+            if(!selectedFolder) return false;
+            return token===String(folderId) || normalized===String(selectedFolder.name||'').trim().toLocaleLowerCase();
         }
         function academicAssessmentsForFolder(folderId){
             return assessments.filter(a=>academicAssessmentBelongsToFolder(a,folderId));
@@ -26468,22 +26471,6 @@ window.addEventListener('hashchange', () => {
             academicClosePickers();
         }
 
-        // Public bridge for the CA redesign IIFE. ES-module variables are not
-        // global, so the CA buttons must use this bridge instead of referencing
-        // module-scoped picker state directly.
-        window.utomAssessmentPicker = {
-            open: academicOpenFolderPicker,
-            getSelectedId: () => academicPickerConfirmedId,
-            reset: () => {
-                academicPickerSelectedId = '';
-                academicPickerFolderId = null;
-                academicPickerConfirmedId = '';
-            },
-            getAssessment: id => assessments.find(a => String(a.id) === String(id)) || null,
-            getFolderName: id => academicFolderName(id),
-            getAssessmentTitle: assessment => academicAssessmentTitle(assessment)
-        };
-
         function academicRenderCreatedTerms(){
             const box=document.getElementById('academicCreatedTermsList');if(!box)return;
             const years=academicYears.slice().sort((a,b)=>Number(b.year)-Number(a.year));
@@ -26542,10 +26529,6 @@ window.addEventListener('hashchange', () => {
         document.getElementById('academicOpenFolderPicker')?.addEventListener('click',academicOpenFolderPicker);
         document.getElementById('academicFolderSearch')?.addEventListener('input',academicRenderFolderPicker);
         document.getElementById('academicAssessmentSearch')?.addEventListener('input',academicRenderAssessmentPicker);
-        document.getElementById('academicFolderSearchButton')?.addEventListener('click',academicRenderFolderPicker);
-        document.getElementById('academicAssessmentSearchButton')?.addEventListener('click',academicRenderAssessmentPicker);
-        document.getElementById('academicFolderSearch')?.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();academicRenderFolderPicker();}});
-        document.getElementById('academicAssessmentSearch')?.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();academicRenderAssessmentPicker();}});
         document.getElementById('academicConfirmAssessmentSelection')?.addEventListener('click',academicConfirmAssessmentPicker);
         document.getElementById('academicBackToFolders')?.addEventListener('click',academicOpenFolderPicker);
         document.querySelectorAll('[data-academic-close-picker]').forEach(btn=>btn.addEventListener('click',academicClosePickers));
@@ -28613,62 +28596,69 @@ window.addEventListener('hashchange', () => {
 
             function chooseExistingAssessment(index){
                 return new Promise(resolve=>{
-                    const picker=window.utomAssessmentPicker;
-                    if(!picker || typeof picker.open!=='function'){
-                        console.error('The shared Assessment Library picker bridge is unavailable.');
-                        if(typeof window.showToast==='function')window.showToast('Assessment picker is not ready. Refresh the admin page and try again.','error');
-                        resolve('');
-                        return;
-                    }
                     const confirmBtn=byId('academicConfirmAssessmentSelection');
+                    const folderModal=byId('academicFolderPickerModal');
+                    const assessmentModal=byId('academicAssessmentPickerModal');
+                    const overlays=[folderModal,assessmentModal].filter(Boolean);
                     const closeButtons=[...document.querySelectorAll('[data-academic-close-picker]')];
-                    const overlays=[byId('academicFolderPickerModal'),byId('academicAssessmentPickerModal')].filter(Boolean);
                     let settled=false;
+
+                    // These shared picker dialogs originally live inside the
+                    // Academic Year/Term page. That page is hidden while this
+                    // second-page CA wizard is open; a child of a display:none
+                    // parent cannot be shown by changing its own display style.
+                    // Promote the dialogs to <body> so this wizard can use the
+                    // exact same folder and assessment library picker.
+                    overlays.forEach(modal=>{
+                        if(modal.parentElement!==document.body) document.body.appendChild(modal);
+                        modal.style.zIndex='120000';
+                    });
+
                     const cleanup=()=>{
                         confirmBtn?.removeEventListener('click',confirmed);
-                        closeButtons.forEach(b=>b.removeEventListener('click',cancel));
-                        overlays.forEach(o=>o.removeEventListener('click',outside));
+                        closeButtons.forEach(button=>button.removeEventListener('click',cancel));
+                        overlays.forEach(modal=>modal.removeEventListener('click',outside));
                         document.removeEventListener('keydown',escape);
                     };
                     const finish=value=>{
                         if(settled)return;
-                        settled=true;
-                        cleanup();
-                        resolve(value||'');
+                        settled=true;cleanup();
+                        resolve(value ? String(value) : '');
                     };
-                    const confirmed=()=>finish(picker.getSelectedId()||'');
+                    const confirmed=()=>{
+                        // The shared Done handler writes the selected ID and
+                        // closes the dialogs. Read the selected ID directly
+                        // after that handler has completed.
+                        setTimeout(()=>finish(academicPickerSelectedId || academicPickerConfirmedId || byId('academicAssessmentSelect')?.value || ''),0);
+                    };
                     const cancel=()=>finish('');
-                    const outside=e=>{if(overlays.includes(e.target))cancel();};
-                    const escape=e=>{if(e.key==='Escape')cancel();};
-                    picker.reset();
-                    confirmBtn?.addEventListener('click',confirmed);
-                    closeButtons.forEach(b=>b.addEventListener('click',cancel));
-                    overlays.forEach(o=>o.addEventListener('click',outside));
+                    const outside=event=>{if(overlays.includes(event.target))cancel();};
+                    const escape=event=>{if(event.key==='Escape')cancel();};
+
+                    if(!confirmBtn){finish('');return;}
+                    confirmBtn.addEventListener('click',confirmed);
+                    closeButtons.forEach(button=>button.addEventListener('click',cancel));
+                    overlays.forEach(modal=>modal.addEventListener('click',outside));
                     document.addEventListener('keydown',escape);
-                    try{
-                        const result=picker.open();
-                        if(result && typeof result.catch==='function'){
-                            result.catch(error=>{
-                                console.error('CA assessment picker failed to open:',error);
-                                finish('');
-                            });
-                        }
-                    }catch(error){
+
+                    academicPickerSelectedId='';
+                    academicPickerFolderId=null;
+                    academicPickerConfirmedId='';
+                    academicOpenFolderPicker().catch(error=>{
                         console.error('CA assessment picker failed to open:',error);
+                        showToast('Unable to open the assessment library. Check the Firebase assessment and folder permissions.','error');
                         finish('');
-                    }
+                    });
                 });
             }
             [1,2].forEach(n=>byId('utomCAPick'+n).addEventListener('click',async()=>{
-                const id=await chooseExistingAssessment(n-1);
-                if(!id)return;
+                const id=await chooseExistingAssessment(n-1);if(!id)return;
                 selectedAssessmentIds[n-1]=id;
-                const picker=window.utomAssessmentPicker;
-                const a=picker?.getAssessment(id)||null;
-                const folderToken=a?.folderId||a?.folderID||a?.assessmentFolderId||a?.folder_id||'';
-                const folder=folderToken?picker.getFolderName(folderToken):'Unfiled assessments';
-                const title=a?picker.getAssessmentTitle(a):'Assessment selected';
-                byId('utomCAPickedName'+n).textContent=a?`${folder} / ${title} · ${Number(a.totalMarks)||0} marks`:'Assessment selected';
+                const a=assessments.find(x=>String(x.id)===String(id));
+                const folderToken=academicAssessmentFolderToken(a||{});
+                const folderRecord=assessmentFolders.find(f=>String(f.id)===folderToken || String(f.name||'').trim().toLowerCase()===folderToken.toLowerCase());
+                const folder=folderRecord?.name || 'Unfiled assessments';
+                byId('utomCAPickedName'+n).textContent=a?`${folder} / ${academicAssessmentTitle(a)} · ${Number(a.totalMarks)||0} marks`:'Assessment selected';
                 byId('utomCAPick'+n).classList.add('utom-ca-picked');
                 const codeInput=byId('utomCACourseCode'+n);
                 if(codeInput&&!codeInput.value)codeInput.value=String(makeScopeFromCreate()?.programCode||'').trim();
