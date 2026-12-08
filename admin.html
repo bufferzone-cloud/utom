@@ -27743,6 +27743,8 @@ window.addEventListener('hashchange', () => {
 
         // Rebuild the term workbook using professional grouped headings and a
         // surname-first sort. Exam number is intentionally excluded.
+        // Term workbook: one row per student per selected assessment.
+        // The SUBJECT cell always contains that exact selected assessment name.
         academicDownloadTerm=async function(){
             const term=academicTermObject();
             if(!term){showToast('Select a term first.','error');return;}
@@ -27755,28 +27757,39 @@ window.addEventListener('hashchange', () => {
                 const components=links.map(([id,link])=>({id,link,assessment:assessments.find(a=>String(a.id)===String(id))})).filter(x=>x.assessment);
                 if(components.length!==2){showToast('Both linked assessments must still exist before exporting.','error');return;}
                 const totalMaximum=components.reduce((sum,x)=>sum+Math.max(0,Number(x.link.caContribution)||0),0);
-                const headers=['SUBJECT CODE','S/N','SUBJECT','STUDENT NUMBER','SURNAME','FIRST NAME','OTHER NAMES','NRC','GENDER','CLASS',
-                    ...components.map(x=>`${utomCAComponentTypes.find(t=>t.value===x.link.caType)?.label||'ASSESSMENT'} (${Number(x.link.caContribution)||0} MARKS)`),
-                    `TERM ${String(term.name||'').toUpperCase()} TOTAL OUT OF ${totalMaximum}`];
-                const group=['COURSE DETAILS','COURSE DETAILS','COURSE DETAILS',...Array(7).fill('STUDENT DETAILS'),
-                    ...components.map(()=>String(term.name||'TERM').toUpperCase()),'TERM TOTAL'];
+                const headers=['SUBJECT CODE','S/N','SUBJECT','STUDENT NUMBER','SURNAME','FIRST NAME','OTHER NAMES','NRC','GENDER','CLASS','ASSESSMENT TYPE','SCORE EARNED','CONTRIBUTION MAXIMUM',`TERM ${String(term.name||'').toUpperCase()} TOTAL OUT OF ${totalMaximum}`];
+                const group=['COURSE DETAILS','COURSE DETAILS','COURSE DETAILS',...Array(7).fill('STUDENT DETAILS'),'ASSESSMENT DETAILS','ASSESSMENT DETAILS','ASSESSMENT DETAILS','TERM TOTAL'];
                 const data=[
                     ['CONTINUOUS ASSESSMENT RESULT SHEET'],
                     ['Institution name:',details.institution],
                     ['TVA NO:',details.tva],
                     ['Academic Year:',details.academicYear],
                     ['PROGRAMME:',details.programName],
-                    group,headers
+                    group,
+                    headers
                 ];
-                rows.forEach((r,index)=>{
-                    const parts=utomCANameParts(r);
-                    const courseCodes=[...new Set(components.map(x=>academicExportText(x.link.courseCode)).filter(Boolean))].join(' / ');
-                    const courseNames=[...new Set(components.map(x=>academicExportText(x.link.courseName)).filter(Boolean))].join(' / ');
-                    const values=[courseCodes,index+1,courseNames||components.map(x=>x.assessment?.name||'').join(' / '),
-                        r.studentNumber||'',parts.surname,parts.firstName,parts.otherNames,r.nrc||'',r.gender||'',r.className||''];
-                    components.forEach(x=>values.push(Number(utomCAScore(r.assessments?.[x.id],x.assessment,x.link).toFixed(2))));
-                    values.push(Math.min(totalMaximum,Number(r.termScore)||0));
-                    data.push(values);
+                rows.forEach((student,index)=>{
+                    const parts=utomCANameParts(student);
+                    const studentTermTotal=Math.min(totalMaximum,Number(student.termScore)||0);
+                    components.forEach(component=>{
+                        const score=Number(utomCAScore(student.assessments?.[component.id],component.assessment,component.link).toFixed(2));
+                        data.push([
+                            academicExportText(component.link.courseCode||''),
+                            index+1,
+                            academicExportText(academicAssessmentTitle(component.assessment)),
+                            student.studentNumber||'',
+                            parts.surname,
+                            parts.firstName,
+                            parts.otherNames,
+                            student.nrc||'',
+                            student.gender||'',
+                            student.className||'',
+                            utomCAComponentTypes.find(t=>t.value===component.link.caType)?.label||'ASSESSMENT',
+                            score,
+                            Number(component.link.caContribution)||0,
+                            Number(studentTermTotal.toFixed(2))
+                        ]);
+                    });
                 });
                 const ws=XLSX.utils.aoa_to_sheet(data);
                 const lastCol=headers.length-1;
@@ -27788,9 +27801,9 @@ window.addEventListener('hashchange', () => {
                     {s:{r:4,c:1},e:{r:4,c:lastCol}},
                     {s:{r:5,c:0},e:{r:5,c:2}},
                     {s:{r:5,c:3},e:{r:5,c:9}},
-                    ...components.map((x,i)=>({s:{r:5,c:10+i},e:{r:5,c:10+i}}))
+                    {s:{r:5,c:10},e:{r:5,c:12}}
                 ];
-                ws['!cols']=[{wch:16},{wch:9},{wch:32},{wch:18},{wch:20},{wch:18},{wch:22},{wch:20},{wch:13},{wch:16},...components.map(()=>({wch:25})),{wch:25}];
+                ws['!cols']=[{wch:16},{wch:9},{wch:34},{wch:18},{wch:20},{wch:18},{wch:22},{wch:20},{wch:13},{wch:16},{wch:22},{wch:16},{wch:22},{wch:25}];
                 const styles=academicExportStyles(XLSX);
                 for(let c=0;c<=lastCol;c++){
                     const title=ws[XLSX.utils.encode_cell({r:0,c})];if(title)title.s=styles.title;
@@ -27798,16 +27811,26 @@ window.addEventListener('hashchange', () => {
                     const groupCell=ws[XLSX.utils.encode_cell({r:5,c})];if(groupCell)groupCell.s=c===lastCol?styles.total:styles.group;
                     const head=ws[XLSX.utils.encode_cell({r:6,c})];if(head)head.s=c===lastCol?styles.total:styles.header;
                 }
-                for(let r=7;r<data.length;r++)for(let c=0;c<=lastCol;c++){
-                    const cell=ws[XLSX.utils.encode_cell({r,c})];if(cell)cell.s=[2,4,5,6].includes(c)?styles.name:styles.data;
+                for(let r=7;r<data.length;r++){
+                    for(let c=0;c<=lastCol;c++){
+                        const cell=ws[XLSX.utils.encode_cell({r,c})];
+                        if(cell)cell.s=[2,4,5,6].includes(c)?styles.name:styles.data;
+                    }
+                    // Visually separate each student's two assessment rows.
+                    if((r-7)%2===1){
+                        for(let c=0;c<=lastCol;c++){
+                            const cell=ws[XLSX.utils.encode_cell({r,c})];
+                            if(cell)cell.s={...cell.s,border:{...(cell.s?.border||{}),bottom:{style:'medium',color:{rgb:'9AA8BA'}}}};
+                        }
+                    }
                 }
                 ws['!rows']=[{hpt:32},{hpt:23},{hpt:23},{hpt:23},{hpt:23},{hpt:27},{hpt:44}];
-                ws['!freeze']={xSplit:10,ySplit:7,topLeftCell:'K8',activePane:'bottomRight',state:'frozen'};
+                ws['!freeze']={xSplit:3,ySplit:7,topLeftCell:'D8',activePane:'bottomRight',state:'frozen'};
                 ws['!autofilter']={ref:`A7:${XLSX.utils.encode_col(lastCol)}${Math.max(7,data.length)}`};
                 const wb=XLSX.utils.book_new();
                 XLSX.utils.book_append_sheet(wb,ws,String(term.name||'Term CA').slice(0,31));
                 XLSX.writeFile(wb,`UTOM_${academicExportText(details.academicYear).replace(/[^a-z0-9_-]/gi,'_')}_${String(term.name||'Term').replace(/[^a-z0-9_-]/gi,'_')}_CA_Result_Sheet.xlsx`);
-                showToast('Professional CA Excel result sheet downloaded.','success');
+                showToast('CA Excel downloaded: each selected assessment has its own row and subject name.','success');
             }catch(e){showToast(e.message||'Unable to export CA Excel.','error');}
         };
 
@@ -28663,11 +28686,33 @@ window.addEventListener('hashchange', () => {
                 const codeInput=byId('utomCACourseCode'+n);
                 if(codeInput&&!codeInput.value)codeInput.value=String(makeScopeFromCreate()?.programCode||'').trim();
             }));
-            function updateContributionSummary(){
-                const a=Number(byId('utomCAContribution1').value)||0,b=Number(byId('utomCAContribution2').value)||0,total=Number(byId('utomCATotalScore').value)||0;
-                byId('utomCAContributionSummary').textContent=`Configured contributions: ${(a+b).toFixed(2)} / ${total.toFixed(2)} marks`;
+            function updateContributionSummary(changedId){
+                const first=byId('utomCAContribution1'),second=byId('utomCAContribution2'),totalInput=byId('utomCATotalScore');
+                const total=Math.max(0,Number(totalInput.value)||0);
+                let a=Math.max(0,Number(first.value)||0),b=Math.max(0,Number(second.value)||0);
+                // Each component is limited to the remaining term allowance.
+                // The input that was just edited is preserved where possible;
+                // the other component is reduced only when the term maximum itself changes.
+                if(changedId==='utomCAContribution1')a=Math.min(a,Math.max(0,total-b));
+                else if(changedId==='utomCAContribution2')b=Math.min(b,Math.max(0,total-a));
+                else if(a+b>total){
+                    b=Math.min(b,Math.max(0,total-a));
+                    if(a>total){a=total;b=0;}
+                }
+                first.value=a?String(Number(a.toFixed(2))):'';
+                second.value=b?String(Number(b.toFixed(2))):'';
+                const maxA=Math.max(0,total-b),maxB=Math.max(0,total-a);
+                first.max=String(maxA);second.max=String(maxB);
+                first.setCustomValidity(a>maxA+0.000001?'Contribution exceeds the remaining term score.':'');
+                second.setCustomValidity(b>maxB+0.000001?'Contribution exceeds the remaining term score.':'');
+                const configured=a+b;
+                const summary=byId('utomCAContributionSummary');
+                summary.textContent=`Configured contributions: ${configured.toFixed(2)} / ${total.toFixed(2)} marks · Remaining: ${Math.max(0,total-configured).toFixed(2)} marks`;
+                summary.style.color=configured>total+0.000001?'#b42318':'#52647a';
             }
-            ['utomCAContribution1','utomCAContribution2','utomCATotalScore'].forEach(id=>byId(id).addEventListener('input',updateContributionSummary));
+            byId('utomCAContribution1').addEventListener('input',()=>updateContributionSummary('utomCAContribution1'));
+            byId('utomCAContribution2').addEventListener('input',()=>updateContributionSummary('utomCAContribution2'));
+            byId('utomCATotalScore').addEventListener('input',()=>updateContributionSummary('utomCATotalScore'));
             function validateCreateScope(){
                 const missing=[];
                 if(!byId('utomCACreateCollege').value)missing.push('college');
@@ -28709,6 +28754,7 @@ window.addEventListener('hashchange', () => {
                 if(!Number.isFinite(total)||total<=0){showToast('Enter a valid total term CA score greater than zero.','error');return;}
                 if(types.some(x=>!x)||types[0]===types[1]){showToast('Choose two different assessment types from Assignment, End of Term Test and Mock Exam.','error');return;}
                 if(contributions.some(x=>!Number.isFinite(x)||x<=0)){showToast('Each assessment must have a contributing score greater than zero.','error');return;}
+                if(contributions.some(x=>x>total+0.0001)||contributions[0]+contributions[1]>total+0.0001){showToast('An assessment contribution or the combined contributions cannot exceed the total term score.','error');return;}
                 if(Math.abs(contributions[0]+contributions[1]-total)>0.0001){showToast('The two contributing scores must add up exactly to the total term score.','error');return;}
                 if(!ids[0]||!ids[1]||ids[0]===ids[1]||selected.some(x=>!x)){showToast('For both components, choose an assessment folder and then select two different existing assessments.','error');return;}
                 if(courseCodes.some(code=>!code)){showToast('Enter a course code for both selected assessments.','error');return;}
