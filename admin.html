@@ -27741,10 +27741,9 @@ window.addEventListener('hashchange', () => {
             box.scrollIntoView({behavior:'smooth',block:'start'});
         };
 
-        // Rebuild the term workbook using professional grouped headings and a
-        // surname-first sort. Exam number is intentionally excluded.
-        // Term workbook: one row per student per selected assessment.
-        // The SUBJECT cell always contains that exact selected assessment name.
+        // Term workbook follows the supplied college CA result-sheet layout:
+        // one row per student, separate Assignment and End of Term Test columns,
+        // and no Exam Number or Assessment Type column.
         academicDownloadTerm=async function(){
             const term=academicTermObject();
             if(!term){showToast('Select a term first.','error');return;}
@@ -27756,9 +27755,26 @@ window.addEventListener('hashchange', () => {
                 const rows=academicBuildTermRows();
                 const components=links.map(([id,link])=>({id,link,assessment:assessments.find(a=>String(a.id)===String(id))})).filter(x=>x.assessment);
                 if(components.length!==2){showToast('Both linked assessments must still exist before exporting.','error');return;}
+                const assignment=components.find(x=>String(x.link.caType||'').toLowerCase()==='assignment');
+                const endTest=components.find(x=>String(x.link.caType||'').toLowerCase()==='endofterm');
+                if(!assignment||!endTest){
+                    showToast('For this result-sheet format, configure one component as Assignment and the other as End of Term Test.','error');return;
+                }
                 const totalMaximum=components.reduce((sum,x)=>sum+Math.max(0,Number(x.link.caContribution)||0),0);
-                const headers=['SUBJECT CODE','S/N','SUBJECT','STUDENT NUMBER','SURNAME','FIRST NAME','OTHER NAMES','NRC','GENDER','CLASS','ASSESSMENT TYPE','SCORE EARNED','CONTRIBUTION MAXIMUM',`TERM ${String(term.name||'').toUpperCase()} TOTAL OUT OF ${totalMaximum}`];
-                const group=['COURSE DETAILS','COURSE DETAILS','COURSE DETAILS',...Array(7).fill('STUDENT DETAILS'),'ASSESSMENT DETAILS','ASSESSMENT DETAILS','ASSESSMENT DETAILS','TERM TOTAL'];
+                const assignmentName=academicExportText(academicAssessmentTitle(assignment.assessment));
+                const endTestName=academicExportText(academicAssessmentTitle(endTest.assessment));
+                const headers=[
+                    'S/N','COURSE CODE','SUBJECT','STUDENT NUMBER','SURNAME','FIRST NAME',
+                    'OTHER NAMES','NRC NUMBER','GENDER','CLASS',
+                    `ASSIGNMENT — ${assignmentName} (${Number(assignment.link.caContribution)||0} marks)`,
+                    `END OF TERM TEST — ${endTestName} (${Number(endTest.link.caContribution)||0} marks)`,
+                    `TERM ${String(term.name||'').toUpperCase()} TOTAL OUT OF ${totalMaximum}`
+                ];
+                const group=[
+                    'STUDENT DETAILS','COURSE DETAILS','SUBJECT DETAILS','STUDENT DETAILS',
+                    'STUDENT DETAILS','STUDENT DETAILS','STUDENT DETAILS','STUDENT DETAILS',
+                    'STUDENT DETAILS','STUDENT DETAILS','ASSIGNMENT','END OF TERM TEST','TERM TOTAL'
+                ];
                 const data=[
                     ['CONTINUOUS ASSESSMENT RESULT SHEET'],
                     ['Institution name:',details.institution],
@@ -27766,30 +27782,31 @@ window.addEventListener('hashchange', () => {
                     ['Academic Year:',details.academicYear],
                     ['PROGRAMME:',details.programName],
                     group,
-                    headers
+                    headers,
+                    // The exact assessment names are recorded beneath their respective
+                    // fixed Assignment / End of Term Test columns, not as a type column.
+                    ['','','SUBJECT: '+assignmentName+' / '+endTestName]
                 ];
                 rows.forEach((student,index)=>{
                     const parts=utomCANameParts(student);
                     const studentTermTotal=Math.min(totalMaximum,Number(student.termScore)||0);
-                    components.forEach(component=>{
-                        const score=Number(utomCAScore(student.assessments?.[component.id],component.assessment,component.link).toFixed(2));
-                        data.push([
-                            academicExportText(component.link.courseCode||''),
-                            index+1,
-                            academicExportText(academicAssessmentTitle(component.assessment)),
-                            student.studentNumber||'',
-                            parts.surname,
-                            parts.firstName,
-                            parts.otherNames,
-                            student.nrc||'',
-                            student.gender||'',
-                            student.className||'',
-                            utomCAComponentTypes.find(t=>t.value===component.link.caType)?.label||'ASSESSMENT',
-                            score,
-                            Number(component.link.caContribution)||0,
-                            Number(studentTermTotal.toFixed(2))
-                        ]);
-                    });
+                    const assignmentScore=Number(utomCAScore(student.assessments?.[assignment.id],assignment.assessment,assignment.link).toFixed(2));
+                    const endTestScore=Number(utomCAScore(student.assessments?.[endTest.id],endTest.assessment,endTest.link).toFixed(2));
+                    data.push([
+                        index+1,
+                        academicExportText(assignment.link.courseCode||endTest.link.courseCode||''),
+                        assignmentName,
+                        student.studentNumber||'',
+                        parts.surname,
+                        parts.firstName,
+                        parts.otherNames,
+                        student.nrc||'',
+                        student.gender||'',
+                        student.className||'',
+                        assignmentScore,
+                        endTestScore,
+                        Number(studentTermTotal.toFixed(2))
+                    ]);
                 });
                 const ws=XLSX.utils.aoa_to_sheet(data);
                 const lastCol=headers.length-1;
@@ -27799,38 +27816,45 @@ window.addEventListener('hashchange', () => {
                     {s:{r:2,c:1},e:{r:2,c:lastCol}},
                     {s:{r:3,c:1},e:{r:3,c:lastCol}},
                     {s:{r:4,c:1},e:{r:4,c:lastCol}},
-                    {s:{r:5,c:0},e:{r:5,c:2}},
-                    {s:{r:5,c:3},e:{r:5,c:9}},
-                    {s:{r:5,c:10},e:{r:5,c:12}}
+                    {s:{r:5,c:0},e:{r:5,c:9}},
+                    {s:{r:5,c:10},e:{r:5,c:10}},
+                    {s:{r:5,c:11},e:{r:5,c:11}},
+                    {s:{r:5,c:12},e:{r:5,c:12}},
+                    {s:{r:7,c:2},e:{r:7,c:lastCol}}
                 ];
-                ws['!cols']=[{wch:16},{wch:9},{wch:34},{wch:18},{wch:20},{wch:18},{wch:22},{wch:20},{wch:13},{wch:16},{wch:22},{wch:16},{wch:22},{wch:25}];
+                ws['!cols']=[
+                    {wch:8},{wch:15},{wch:34},{wch:18},{wch:20},{wch:18},
+                    {wch:22},{wch:20},{wch:13},{wch:16},{wch:25},{wch:29},{wch:25}
+                ];
                 const styles=academicExportStyles(XLSX);
                 for(let c=0;c<=lastCol;c++){
                     const title=ws[XLSX.utils.encode_cell({r:0,c})];if(title)title.s=styles.title;
                     for(let r=1;r<=4;r++){const cell=ws[XLSX.utils.encode_cell({r,c})];if(cell)cell.s=c===0?styles.metaLabel:styles.metaValue;}
-                    const groupCell=ws[XLSX.utils.encode_cell({r:5,c})];if(groupCell)groupCell.s=c===lastCol?styles.total:styles.group;
-                    const head=ws[XLSX.utils.encode_cell({r:6,c})];if(head)head.s=c===lastCol?styles.total:styles.header;
+                    const groupCell=ws[XLSX.utils.encode_cell({r:5,c})];if(groupCell)groupCell.s=styles.group;
+                    const head=ws[XLSX.utils.encode_cell({r:6,c})];if(head)head.s=(c===12)?styles.total:styles.header;
+                    const note=ws[XLSX.utils.encode_cell({r:7,c})];if(note){note.s=styles.metaValue;note.alignment={horizontal:'left',vertical:'center',wrapText:true};}
                 }
-                for(let r=7;r<data.length;r++){
+                for(let r=8;r<data.length;r++){
                     for(let c=0;c<=lastCol;c++){
                         const cell=ws[XLSX.utils.encode_cell({r,c})];
                         if(cell)cell.s=[2,4,5,6].includes(c)?styles.name:styles.data;
                     }
-                    // Visually separate each student's two assessment rows.
-                    if((r-7)%2===1){
+                    const totalCell=ws[XLSX.utils.encode_cell({r:12,c:0})];
+                    if(totalCell)totalCell.s=styles.total;
+                    if((r-8)%2===1){
                         for(let c=0;c<=lastCol;c++){
                             const cell=ws[XLSX.utils.encode_cell({r,c})];
                             if(cell)cell.s={...cell.s,border:{...(cell.s?.border||{}),bottom:{style:'medium',color:{rgb:'9AA8BA'}}}};
                         }
                     }
                 }
-                ws['!rows']=[{hpt:32},{hpt:23},{hpt:23},{hpt:23},{hpt:23},{hpt:27},{hpt:44}];
-                ws['!freeze']={xSplit:3,ySplit:7,topLeftCell:'D8',activePane:'bottomRight',state:'frozen'};
-                ws['!autofilter']={ref:`A7:${XLSX.utils.encode_col(lastCol)}${Math.max(7,data.length)}`};
+                ws['!rows']=[{hpt:32},{hpt:23},{hpt:23},{hpt:23},{hpt:23},{hpt:27},{hpt:42},{hpt:30}];
+                ws['!freeze']={xSplit:4,ySplit:8,topLeftCell:'E9',activePane:'bottomRight',state:'frozen'};
+                ws['!autofilter']={ref:`A7:${XLSX.utils.encode_col(lastCol)}${Math.max(8,data.length)}`};
                 const wb=XLSX.utils.book_new();
                 XLSX.utils.book_append_sheet(wb,ws,String(term.name||'Term CA').slice(0,31));
                 XLSX.writeFile(wb,`UTOM_${academicExportText(details.academicYear).replace(/[^a-z0-9_-]/gi,'_')}_${String(term.name||'Term').replace(/[^a-z0-9_-]/gi,'_')}_CA_Result_Sheet.xlsx`);
-                showToast('CA Excel downloaded: each selected assessment has its own row and subject name.','success');
+                showToast('CA Excel downloaded in the requested Assignment / End of Term Test layout.','success');
             }catch(e){showToast(e.message||'Unable to export CA Excel.','error');}
         };
 
