@@ -1854,6 +1854,7 @@ label{font-size:11.5px;color:var(--text);font-weight:600;display:inline-flex;ali
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.13.0/firebase-app.js";
 import { getDatabase, ref, set, push, update, remove, onValue, get, serverTimestamp }
   from "https://www.gstatic.com/firebasejs/12.13.0/firebase-database.js";
+import { getAuth, signOut } from "https://www.gstatic.com/firebasejs/12.13.0/firebase-auth.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyDHiQHbATgnQIIB9X-gOM5XdmRbOsUJoBQ",
@@ -1871,6 +1872,8 @@ const HOME_PAGE = 'index.html';
 
 const app = initializeApp(firebaseConfig);
 const db  = getDatabase(app);
+const firebaseAuth = getAuth(app);
+let logoutInProgress = false;
 
 /* ============ STATE ============ */
 let currentLecturer = null;
@@ -2191,10 +2194,7 @@ document.getElementById('lockPayBtn').addEventListener('click', async ()=>{
   if(!url) return;
   await submitSubPayment(url, 'lock');
 });
-document.getElementById('lockLogout').addEventListener('click', ()=>{
-  localStorage.removeItem('lecturerUid');
-  window.location.href = HOME_PAGE;
-});
+document.getElementById('lockLogout').addEventListener('click', doLogout);
 
 /* ============ MAIN APP ============ */
 function showMainApp(){
@@ -2408,7 +2408,7 @@ onValue(coursesRef, snap=>{
     allStudentMessages = snap.val() || {};
     updateStudentMsgBadge();
     if(document.getElementById('studentMessagesSection').classList.contains('active')) renderStudentMessagesList();
-    if(currentStudentChat) renderStudentChatMessages();
+    if(currentStudentChat && document.getElementById('studentChatSection')?.classList.contains('active')){ renderStudentChatMessages(); markStudentMessagesRead(currentStudentChat); }
   });
 
   onValue(videoWatchLogRef, snap=>{
@@ -2559,8 +2559,9 @@ document.getElementById('popupAckBtn').addEventListener('click', ()=>{
 });
 
 /* ============ SUPPORT CHAT ============ */
+function messageIsUnread(m){ return !!m && m.read !== true && m.read !== 'true' && m.read !== 1 && m.read !== '1'; }
 function updateSupportBadge(){
-  const unread = Object.values(allMessages).filter(m => m.sender === 'admin' && !m.read).length;
+  const unread = Object.values(allMessages).filter(m => (m.sender === 'admin' || m.sender === 'administrator') && messageIsUnread(m)).length;
   const nav = document.getElementById('navSupportBadge');
   const dot = document.getElementById('supportDot');
   if(unread > 0){ if(nav){ nav.textContent = unread > 99 ? '99+' : unread; nav.style.display = 'inline-block'; } if(dot) dot.classList.remove('hidden'); }
@@ -2592,11 +2593,27 @@ function renderChatMessages(){
 }
 async function markAdminMessagesRead(){
   if(!currentLecturer) return;
-  const updates = {};
-  Object.entries(allMessages).forEach(([id,m])=>{
-    if(m.sender === 'admin' && !m.read) updates[`lecturerMessages/${currentLecturer.uid}/${id}/read`] = true;
+  const updates = {}, now = Date.now();
+  Object.entries(allMessages || {}).forEach(([id,m])=>{
+    if((m.sender === 'admin' || m.sender === 'administrator') && messageIsUnread(m)){
+      const base=`lecturerMessages/${currentLecturer.uid}/${id}`;
+      updates[`${base}/read`] = true;
+      updates[`${base}/lecturerRead`] = true;
+      updates[`${base}/readByLecturer`] = true;
+      updates[`${base}/readAt`] = now;
+    }
   });
-  if(Object.keys(updates).length){ try{ await update(ref(db), updates); }catch(e){} }
+  if(!Object.keys(updates).length){ updateSupportBadge(); return; }
+  try{
+    await update(ref(db), updates);
+    Object.entries(allMessages || {}).forEach(([id,m])=>{
+      if(m.sender === 'admin' || m.sender === 'administrator') Object.assign(m,{read:true,lecturerRead:true,readByLecturer:true,readAt:now});
+    });
+    updateSupportBadge();renderChatMessages();
+  }catch(e){
+    console.error('Could not mark admin messages as read:',e);
+    showToast('Messages could not be marked as read: '+(e?.message||'database permission error'),'error');
+  }
 }
 async function sendLecturerMessage({ text='', mediaUrl='', mediaType='' } = {}){
   if(!currentLecturer) return;
@@ -2626,7 +2643,7 @@ document.getElementById('chatAttach').addEventListener('click', ()=>{
 function updateStudentMsgBadge(){
   let unread = 0;
   Object.values(allStudentMessages).forEach(conv => {
-    Object.values(conv || {}).forEach(m => { if(m.sender === 'student' && !m.read) unread++; });
+    Object.values(conv || {}).forEach(m => { if(m.sender === 'student' && messageIsUnread(m)) unread++; });
   });
   const nav = document.getElementById('navStudentMsgBadge');
   const dot = document.getElementById('studentMsgDot');
@@ -2641,7 +2658,7 @@ function renderStudentMessagesList(){
   const convs = Object.entries(allStudentMessages).map(([sid, msgs]) => {
     const list = Object.entries(msgs || {}).map(([id,m])=>({id,...m})).sort((a,b)=>(a.timestamp||0)-(b.timestamp||0));
     const last = list[list.length-1];
-    const unread = list.filter(m => m.sender === 'student' && !m.read).length;
+    const unread = list.filter(m => m.sender === 'student' && messageIsUnread(m)).length;
     const name = getStudentFullName(sid);
     const email = allUsers[sid]?.email || '';
     return { sid, list, last, unread, name, email };
@@ -2681,6 +2698,31 @@ function renderStudentMessagesList(){
 }
 document.getElementById('studentMsgSearch')?.addEventListener('input', debounce(renderStudentMessagesList, 250));
 
+async function markStudentMessagesRead(sid){
+  if(!currentLecturer || !sid) return;
+  const updates={}, now=Date.now();
+  Object.entries(allStudentMessages?.[sid] || {}).forEach(([mid,m])=>{
+    if(m.sender === 'student' && messageIsUnread(m)){
+      const base=`studentLecturerMessages/${currentLecturer.uid}/${sid}/${mid}`;
+      updates[`${base}/read`]=true;
+      updates[`${base}/lecturerRead`]=true;
+      updates[`${base}/readByLecturer`]=true;
+      updates[`${base}/readAt`]=now;
+    }
+  });
+  if(!Object.keys(updates).length){updateStudentMsgBadge();return;}
+  try{
+    await update(ref(db),updates);
+    Object.values(allStudentMessages?.[sid] || {}).forEach(m=>{
+      if(m.sender==='student')Object.assign(m,{read:true,lecturerRead:true,readByLecturer:true,readAt:now});
+    });
+    updateStudentMsgBadge();renderStudentMessagesList();
+    if(currentStudentChat===sid)renderStudentChatMessages();
+  }catch(e){
+    console.error('Could not mark student messages as read:',e);
+    showToast('Student messages could not be marked as read: '+(e?.message||'database permission error'),'error');
+  }
+}
 function openStudentChat(sid){
   currentStudentChat = sid;
   const u = allUsers[sid] || {};
@@ -2688,11 +2730,7 @@ function openStudentChat(sid){
   document.getElementById('studentChatSub').textContent = u.email || '';
   renderStudentChatMessages();
   showSection('studentChat', { sid });
-  const updates = {};
-  Object.entries(allStudentMessages[sid] || {}).forEach(([mid, m]) => {
-    if(m.sender === 'student' && !m.read) updates[`studentLecturerMessages/${currentLecturer.uid}/${sid}/${mid}/read`] = true;
-  });
-  if(Object.keys(updates).length) update(ref(db), updates).catch(()=>{});
+  markStudentMessagesRead(sid);
 }
 window.openStudentChat = openStudentChat;
 
@@ -7211,7 +7249,16 @@ function showSection(id, params = {}, fromPopState = false){
     renderRegisterCallBody();
   } else if(id === 'studentChat'){
     document.getElementById('studentChatSection').classList.add('active');
-    if(params.sid) openStudentChat(params.sid);
+    // Restore a chat from browser history without calling openStudentChat()
+    // again (which itself navigates here and previously caused recursion).
+    if(params.sid){
+      currentStudentChat = params.sid;
+      const chatUser = allUsers[params.sid] || {};
+      document.getElementById('studentChatName').textContent = getStudentFullName(params.sid);
+      document.getElementById('studentChatSub').textContent = chatUser.email || '';
+      renderStudentChatMessages();
+      markStudentMessagesRead(params.sid);
+    }
   } else if(id === 'createAssessment'){
     document.getElementById('createAssessmentSection').classList.add('active');
     _caType = params.type || 'test';
@@ -7288,7 +7335,19 @@ document.getElementById('studentMsgHeaderBtn').addEventListener('click', ()=> sh
 document.querySelectorAll('.nav-link[data-section]').forEach(n => {
   n.addEventListener('click', ()=> showSection(n.dataset.section));
 });
-function doLogout(){ localStorage.removeItem('lecturerUid'); window.location.href = HOME_PAGE; }
+async function doLogout(){
+  if(logoutInProgress) return;
+  logoutInProgress = true;
+  ['logoutBtn','logoutBtn2','lockLogout'].forEach(id=>{const b=document.getElementById(id);if(b)b.style.pointerEvents='none';});
+  // Remove the dashboard's custom session first so the boot routine cannot
+  // reuse it while Firebase Auth is being signed out.
+  localStorage.removeItem('lecturerUid');
+  sessionStorage.clear();
+  try{ await signOut(firebaseAuth); }catch(err){ console.warn('Firebase lecturer sign-out:',err); }
+  // Return directly to the login page, not the public home page which may
+  // contain a remembered-session redirect.
+  window.location.replace(LOGIN_PAGE + '?loggedOut=1');
+}
 document.getElementById('logoutBtn').addEventListener('click', doLogout);
 document.getElementById('logoutBtn2').addEventListener('click', doLogout);
 document.querySelectorAll('.modal-overlay').forEach(m => { m.addEventListener('click', (e)=>{ if(e.target === m && m.id !== 'popupDeliveryModal') m.classList.remove('open'); }); });
@@ -7404,9 +7463,10 @@ if(!root||root.dataset.installed==='1')return;
 root.dataset.installed='1';
 let college=null, collegeId='', selectedScope=null, activeTermId='', caYears=[], caReady=false;
 let annualRecords=[];
+let caYearsUnsubscribe=null;
 const safe=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const norm=v=>String(v||'').trim().toLowerCase().replace(/[^a-z0-9]/g,'');
-const rows=(o)=>Object.entries(o||{}).map(([id,v])=>({id,...(v||{})}));
+const rows=(o)=>Object.entries(o||{}).map(([id,v])=>({id,...(typeof v==='string'?{name:v}:(v||{}))}));
 const colleges=()=>rows(registrationSetup?.colleges);
 const quals=()=>rows(registrationSetup?.qualifications);
 const lecturerCollege=()=>{
@@ -7500,8 +7560,24 @@ function scopeFromForm(){
  return {collegeId,collegeName:college.name||college.collegeName||'',collegeCode:college.centerCode||college.code||'',qualificationId:q.id,qualificationName:q.name||q.title||'',programId:p.id,programName:p.name||p.title||'',programCode:p.code||p.programCode||'',intakeId:i.id,intakeName:i.name||i.title||'',studyMode:$('lectCAStudyMode').value,programYear:Number(t[0]),termInYear:Number(t[1]),cumulativeTerm:Number(t[2]),termName:tr?.name||$('lectCATerm').selectedOptions[0]?.textContent||'',classCategory:$('lectCAClass').value,classLabel:`${p.code||p.programCode||'CLASS'}-${$('lectCAClass').value} · ${i.name||i.title}`,year:String($('lectCAYear').value),lecturerId:currentLecturer.uid,lecturerName:currentLecturer.name||currentLecturer.fullName||currentLecturer.email||'Lecturer'};
 }
 function userScope(u){
- const cf=u?.customFields||{},pr=typeof getUserAcademicProfile==='function'?getUserAcademicProfile(u):{};
- return {collegeId:String(pr.collegeId||cf.collegeId||u?.collegeId||''),collegeName:String(pr.collegeName||cf.collegeName||u?.collegeName||''),qualificationId:String(pr.qualificationId||cf.qualificationId||u?.qualificationId||''),programId:String(pr.programId||cf.programId||u?.programId||''),intakeId:String(pr.intakeId||cf.intakeId||u?.intakeId||''),studyMode:String(pr.studyMode||cf.studyMode||u?.studyMode||''),programYear:String(pr.year||cf.year||u?.year||''),termInYear:String(pr.termInYear||cf.termInYear||u?.termInYear||''),classCategory:String(pr.classCategory||cf.category||cf.classId||u?.category||u?.classId||'')};
+ const cf=u?.customFields||{};
+ const collegeKey=String(cf.collegeId||u?.collegeId||'');
+ const collegeName=String(cf.collegeName||u?.collegeName||cf.college||u?.college||'');
+ const studentCollege=colleges().find(c=>String(c.id)===collegeKey)||colleges().find(c=>norm(c.name||c.collegeName||c.title)===norm(collegeName));
+ const programId=String(cf.programId||u?.programId||'');
+ const program=studentCollege?rows(studentCollege.programs).find(p=>String(p.id)===programId):null;
+ const intakeId=String(cf.intakeId||u?.intakeId||'');
+ const intake=studentCollege?rows(studentCollege.intakes).find(x=>String(x.id)===intakeId):null;
+ const rawQualification=String(cf.qualificationName||cf.qualification||u?.qualificationName||u?.qualification||'');
+ const qualification=quals().find(q=>String(q.id)===String(cf.qualificationId||u?.qualificationId||'')||norm(q.name||q.title)===norm(rawQualification));
+ return {
+  collegeId:String(studentCollege?.id||collegeKey),collegeName:String(studentCollege?.name||studentCollege?.collegeName||collegeName),
+  qualificationId:String(cf.qualificationId||u?.qualificationId||program?.qualificationId||qualification?.id||''),
+  programId, intakeId, studyMode:String(cf.studyMode||u?.studyMode||''),
+  programYear:String(cf.year||u?.year||cf.programYear||u?.programYear||''),
+  termInYear:String(cf.termInYear||u?.termInYear||cf.term||u?.term||''),
+  classCategory:String(cf.category||cf.classId||cf.classCategory||u?.category||u?.classId||u?.classCategory||'')
+ };
 }
 function matches(u,sc){
  const x=userScope(u);
@@ -7516,17 +7592,25 @@ function matchingStudents(sc){return Object.entries(allUsers||{}).filter(([uid,u
 function ownTerms(){
  return caYears.flatMap(y=>(y.terms||[]).filter(t=>String(t.lecturerId||'')===String(currentLecturer?.uid)&&String(t.collegeId||'')===collegeId).map(t=>({year:String(y.year),term:t})));
 }
+function renderYearOptions(){
+ const own=ownTerms();
+ const years=[...new Set(own.map(x=>x.year))].sort((a,b)=>Number(b)-Number(a));
+ const selected=$('lectCAYear').value;
+ $('lectCAYear').innerHTML='<option value="">Select academic year</option>'+years.concat(String(new Date().getFullYear())).filter((v,i,a)=>a.indexOf(v)===i).sort((a,b)=>Number(b)-Number(a)).map(y=>`<option value="${safe(y)}">${safe(y)}</option>`).join('');
+ if(selected && [...$('lectCAYear').options].some(o=>o.value===selected))$('lectCAYear').value=selected;
+ const annualSelected=$('lectCAAnnualYear').value;
+ $('lectCAAnnualYear').innerHTML='<option value="">Select year</option>'+years.map(y=>`<option value="${safe(y)}">${safe(y)}</option>`).join('');
+ if(annualSelected && [...$('lectCAAnnualYear').options].some(o=>o.value===annualSelected))$('lectCAAnnualYear').value=annualSelected;
+ const progs=getProgramRows();fill($('lectCAAnnualProgram'),progs,'Select programme',x=>x.name||x.title);
+ renderManage();
+}
 function refreshYears(){
- onValue(ref(db,'academicYears'),snap=>{
+ if(caYearsUnsubscribe)return;
+ caYearsUnsubscribe=onValue(ref(db,'academicYears'),snap=>{
   const raw=snap.val()||{};
-  caYears=Object.entries(raw).map(([year,v])=>({year,...v,terms:rows(v.terms)}));
-  const own=ownTerms();
-  const years=[...new Set(own.map(x=>x.year))].sort((a,b)=>Number(b)-Number(a));
-  $('lectCAYear').innerHTML='<option value="">Select academic year</option>'+years.concat(String(new Date().getFullYear())).filter((v,i,a)=>a.indexOf(v)===i).sort((a,b)=>Number(b)-Number(a)).map(y=>`<option value="${safe(y)}">${safe(y)}</option>`).join('');
-  $('lectCAAnnualYear').innerHTML='<option value="">Select year</option>'+years.map(y=>`<option value="${safe(y)}">${safe(y)}</option>`).join('');
-  const progs=getProgramRows();fill($('lectCAAnnualProgram'),progs,'Select programme',x=>x.name||x.title);
-  renderManage();
- },err=>showToast('Could not load CA records: '+err.message,'error'));
+  caYears=Object.entries(raw).map(([year,v])=>({year,...(v||{}),terms:rows(v?.terms)}));
+  renderYearOptions();
+ },err=>{console.error('Could not load lecturer CA records:',err);showToast('Could not load CA records: '+(err?.message||'database read failed'),'error');});
 }
 function availableAssessments(){
  return myAssessments().filter(a=>!a.academicTermId||String(a.academicTermId)===String(activeTermId));
@@ -7566,17 +7650,21 @@ function renderSheet(term,host){
  html+=`<td><strong>${r.total.toFixed(2)}</strong></td></tr>`;});
  html+='</tbody></table></div>';host.innerHTML=html;return data;
 }
-function downloadRows(rowsData,filename,sheet){
- if(!window.XLSX)return showToast('Excel library unavailable.','error');
- const data=rowsData.map(r=>({'Student name':r.name,'Student number':r.studentNo,'Exam number':r.examNo,'Phone':r.phone,'NRC':r.nrc,...r.extra,'Term CA total':r.total.toFixed(2)}));
- const wb=XLSX.utils.book_new(),ws=XLSX.utils.json_to_sheet(data);XLSX.utils.book_append_sheet(wb,ws,sheet);XLSX.writeFile(wb,filename);
+function downloadRows(rowsData,filename,sheet,totalLabel='Term CA total'){
+ if(!window.XLSX)return showToast('Excel library is unavailable. Reload the dashboard with an internet connection and try again.','error');
+ if(!Array.isArray(rowsData)||!rowsData.length)return showToast('There are no completed student CA scripts to export yet.','error');
+ try{
+  const data=rowsData.map(r=>({'Student name':r.name||'', 'Student number':r.studentNo||'', 'Exam number':r.examNo||'', 'Phone':r.phone||'', 'NRC':r.nrc||'',...(r.extra||{}),[totalLabel]:Number(r.total||0).toFixed(2)}));
+  const wb=XLSX.utils.book_new(),ws=XLSX.utils.json_to_sheet(data);XLSX.utils.book_append_sheet(wb,ws,String(sheet||'CA').slice(0,31));
+  XLSX.writeFile(wb,filename);showToast('Excel file downloaded successfully.','success');
+ }catch(e){console.error('CA Excel export failed:',e);showToast('Excel download failed: '+(e?.message||'unknown error'),'error');}
 }
 function renderManage(){
  const own=ownTerms();
  $('lectCAManageMetrics').innerHTML=`<div class="utom-ca-metric"><strong>${own.length}</strong><small>Your CA terms</small></div><div class="utom-ca-metric"><strong>${own.reduce((n,x)=>n+Object.keys(x.term.assessments||{}).length,0)}</strong><small>Linked components</small></div><div class="utom-ca-metric"><strong>${college?safe(college.name||college.collegeName):'—'}</strong><small>Detected college</small></div>`;
  $('lectCAManageList').innerHTML=own.length?own.map((x,i)=>`<div class="utom-ca-record"><div><strong>${safe(x.term.name||'CA Term')} · ${safe(x.year)}</strong><small>${safe(x.term.scope?.programName||'Programme')} · ${safe(x.term.scope?.classLabel||'Class')} · ${Object.keys(x.term.assessments||{}).length} components · ${safe(x.term.scope?.collegeName||'')}</small></div><div class="utom-ca-record-actions"><button class="utom-ca-secondary" data-ca-view="${i}">Preview</button><button class="utom-ca-danger" data-ca-delete="${i}">Delete</button></div></div>`).join(''):'<div class="utom-ca-empty">No CA records have been created for your lecturer account at this college.</div>';
  $('lectCAManageList').querySelectorAll('[data-ca-view]').forEach(b=>b.onclick=()=>{const x=own[Number(b.dataset.caView)];selectedScope=x.term.scope;activeTermId=x.term.id;window.lecturerActiveCA={year:x.year,term:x.term};showPage('preview');renderSheet(x.term,$('lectCAPreviewHost'));});
- $('lectCAManageList').querySelectorAll('[data-ca-delete]').forEach(b=>b.onclick=async()=>{const x=own[Number(b.dataset.caDelete)];if(!x||!confirm('Delete this CA record? Assessment scripts and student profiles will remain untouched.'))return;try{const updates={};updates[`academicYears/${x.year}/terms/${x.term.id}`]=null;Object.keys(x.term.assessments||{}).forEach(id=>{const aa=myAssessments().find(a=>String(a.id)===String(id));if(aa&&aa.lecturerId===currentLecturer.uid){['academicYear','academicTermId','academicTermName','academicRole','academicCAType','academicCourseName','academicCourseCode','academicCAContribution','academicCollegeId','academicProgramId','academicIntakeId','academicClassCategory'].forEach(k=>updates[`assessments/${id}/${k}`]=null);}});await update(ref(db),updates);showToast('CA record deleted. Scripts and student profiles were preserved.','success');}catch(e){showToast('Could not delete CA: '+e.message,'error');}});
+ $('lectCAManageList').querySelectorAll('[data-ca-delete]').forEach(b=>b.onclick=async()=>{const x=own[Number(b.dataset.caDelete)];if(!x||!confirm('Delete this CA record? Assessment scripts and student profiles will remain untouched.'))return;try{const updates={};updates[`academicYears/${x.year}/terms/${x.term.id}`]=null;Object.keys(x.term.assessments||{}).forEach(id=>{const aa=myAssessments().find(a=>String(a.id)===String(id));if(aa&&aa.lecturerId===currentLecturer.uid){['academicYear','academicTermId','academicTermName','academicRole','academicCAType','academicCourseName','academicCourseCode','academicCAContribution','academicCollegeId','academicProgramId','academicIntakeId','academicClassCategory'].forEach(k=>updates[`lecturerAssessments/${id}/${k}`]=null);}});await update(ref(db),updates);showToast('CA record deleted. Scripts and student profiles were preserved.','success');}catch(e){showToast('Could not delete CA: '+e.message,'error');}});
 }
 root.querySelectorAll('[data-ca-open]').forEach(b=>b.onclick=()=>{const p=b.dataset.caOpen;showPage(p);if(p==='manage')renderManage();if(p==='annual')renderAnnual();});
 root.querySelectorAll('[data-ca-home]').forEach(b=>b.onclick=()=>showPage('home'));
@@ -7596,23 +7684,27 @@ $('lectCAContinue').onclick=()=>{
 };
 $('lectCASave').onclick=async()=>{
  if(!selectedScope)return;
+ const saveButton=$('lectCASave');if(saveButton.dataset.saving==='1')return;
+ saveButton.dataset.saving='1';saveButton.disabled=true;saveButton.dataset.originalText=saveButton.innerHTML;
+ saveButton.innerHTML='<i class="fas fa-spinner fa-spin"></i> Saving CA…';
  const ids=[$('lectCAAssessment1').value,$('lectCAAssessment2').value],types=[$('lectCAType1').value,$('lectCAType2').value],con=[Number($('lectCAContribution1').value),Number($('lectCAContribution2').value)];
  const courseName=$('lectCACourseName').value.trim(),courseCode=$('lectCACourseCode').value.trim();
- if(!ids[0]||!ids[1]||ids[0]===ids[1]||!types[0]||!types[1]||types[0]===types[1]||con.some(x=>!Number.isFinite(x)||x<=0)||!courseName||!courseCode){showToast('Choose two different assessment scripts and categories, enter positive contributions, subject name and course code.','error');return;}
+ if(!ids[0]||!ids[1]||ids[0]===ids[1]||!types[0]||!types[1]||types[0]===types[1]||con.some(x=>!Number.isFinite(x)||x<=0)||!courseName||!courseCode){showToast('Choose two different assessment scripts and categories, enter positive contributions, subject name and course code.','error');saveButton.disabled=false;saveButton.innerHTML=saveButton.dataset.originalText;delete saveButton.dataset.saving;return;}
  const ass=ids.map(id=>myAssessments().find(a=>String(a.id)===String(id)));
- if(ass.some(a=>!a||a.lecturerId!==currentLecturer.uid)){showToast('Only your own lecturer assessments can be linked.','error');return;}
- const year=selectedScope.year,termRef=push(ref(db,`academicYears/${year}/terms`)),termId=termRef.key;
- const termName=`${selectedScope.termName} · ${selectedScope.programName} · ${selectedScope.classLabel}`;
+ if(ass.some(a=>!a||a.lecturerId!==currentLecturer.uid)){showToast('Only your own lecturer assessments can be linked.','error');saveButton.disabled=false;saveButton.innerHTML=saveButton.dataset.originalText;delete saveButton.dataset.saving;return;}
+ const year=selectedScope.year,termName=`${selectedScope.termName} · ${selectedScope.programName} · ${selectedScope.classLabel}`;
  const caMaximum=con.reduce((a,b)=>a+b,0);
+ const termRef=push(ref(db,`academicYears/${year}/terms`)),termId=termRef.key;
  const term={name:termName,caMaximum,lecturerId:currentLecturer.uid,lecturerName:selectedScope.lecturerName,collegeId,collegeName:selectedScope.collegeName,scope:selectedScope,createdAt:Date.now(),createdBy:currentLecturer.uid,assessments:{}};
  ids.forEach((id,i)=>term.assessments[id]={assessmentId:id,role:'ca',caType:types[i],courseName,courseCode,caContribution:con[i],lecturerId:currentLecturer.uid,linkedAt:Date.now()});
  try{
   const updates={};updates[`academicYears/${year}/terms/${termId}`]=term;
   ids.forEach((id,i)=>{Object.assign(updates,{
-   [`assessments/${id}/academicYear`]:year,[`assessments/${id}/academicTermId`]:termId,[`assessments/${id}/academicTermName`]:termName,[`assessments/${id}/academicRole`]:'ca',[`assessments/${id}/academicCAType`]:types[i],[`assessments/${id}/academicCourseName`]:courseName,[`assessments/${id}/academicCourseCode`]:courseCode,[`assessments/${id}/academicCAContribution`]:con[i],[`assessments/${id}/academicCollegeId`]:collegeId,[`assessments/${id}/academicProgramId`]:selectedScope.programId,[`assessments/${id}/academicIntakeId`]:selectedScope.intakeId,[`assessments/${id}/academicClassCategory`]:selectedScope.classCategory
+   [`lecturerAssessments/${id}/academicYear`]:year,[`lecturerAssessments/${id}/academicTermId`]:termId,[`lecturerAssessments/${id}/academicTermName`]:termName,[`lecturerAssessments/${id}/academicRole`]:'ca',[`lecturerAssessments/${id}/academicCAType`]:types[i],[`lecturerAssessments/${id}/academicCourseName`]:courseName,[`lecturerAssessments/${id}/academicCourseCode`]:courseCode,[`lecturerAssessments/${id}/academicCAContribution`]:con[i],[`lecturerAssessments/${id}/academicCollegeId`]:collegeId,[`lecturerAssessments/${id}/academicProgramId`]:selectedScope.programId,[`lecturerAssessments/${id}/academicIntakeId`]:selectedScope.intakeId,[`lecturerAssessments/${id}/academicClassCategory`]:selectedScope.classCategory
   });});
-  await update(ref(db),updates);activeTermId=termId;window.lecturerActiveCA={year,term};showToast('CA created successfully.','success');showPage('preview');renderSheet(term,$('lectCAPreviewHost'));refreshYears();
- }catch(e){showToast('Could not save CA: '+e.message,'error');}
+  await update(ref(db),updates);activeTermId=termId;window.lecturerActiveCA={year,term};showToast('CA created successfully.','success');showPage('preview');renderSheet(term,$('lectCAPreviewHost'));renderManage();renderYearOptions();
+ }catch(e){console.error('CA save failed:',e);showToast('Could not save CA: '+(e?.message||'database write failed'),'error');}
+ finally{saveButton.disabled=false;saveButton.innerHTML=saveButton.dataset.originalText||'Save CA';delete saveButton.dataset.saving;delete saveButton.dataset.originalText;}
 };
 $('lectCAPreview').onclick=()=>{const x=window.lecturerActiveCA;if(!x)return showToast('Select a CA record first.','error');renderSheet(x.term,$('lectCAPreviewHost'));};
 $('lectCADownload').onclick=()=>{const x=window.lecturerActiveCA;if(!x)return showToast('Select a CA record first.','error');const rr=termRowsFor(x.term);const links=Object.entries(x.term.assessments||{});rr.forEach(r=>{r.extra={};links.forEach(([id,l])=>{const a=myAssessments().find(z=>z.id===id);r.extra[`${l.caType} - ${l.courseCode}`]=scoreFor(r.responses[id],a,l).toFixed(2);});});downloadRows(rr,`UTOM_${x.year}_${x.term.name.replace(/[^a-z0-9]+/gi,'_')}_CA.xlsx`,'Term CA');};
@@ -7625,17 +7717,59 @@ function renderAnnual(){
 }
 $('lectCAAnnualYear').onchange=renderAnnual;$('lectCAAnnualProgram').onchange=renderAnnual;
 function chosenAnnual(){return [...$('lectCAAnnualTerms').querySelectorAll('[data-annual-ca]:checked')].map(el=>annualRecords[Number(el.value)]).filter(Boolean);}
+function buildAnnualRows(chosen){
+ const byStudent=new Map();
+ chosen.forEach(x=>{
+  const links=Object.entries(x.term.assessments||{}).filter(([,link])=>link.role==='ca');
+  termRowsFor(x.term).forEach(r=>{
+   if(!byStudent.has(r.uid))byStudent.set(r.uid,{...r,terms:{},total:0});
+   const target=byStudent.get(r.uid),components={};
+   links.forEach(([id,link])=>{
+    const a=myAssessments().find(z=>String(z.id)===String(id));
+    components[id]={name:a?.name||a?.title||link.courseName||'Assessment',type:link.caType||a?.type||'CA',score:scoreFor(r.responses[id],a,link),maximum:Number(link.caContribution)||0};
+   });
+   target.terms[x.term.id]={name:x.term.name,components,total:r.total};
+  });
+ });
+ return [...byStudent.values()].map(r=>{r.total=chosen.reduce((sum,x)=>sum+(Number(r.terms[x.term.id]?.total)||0),0);return r;}).sort((a,b)=>a.name.localeCompare(b.name));
+}
 $('lectCAAnnualPreview').onclick=()=>{
  const chosen=chosenAnnual();if(!chosen.length)return showToast('Select at least one term CA.','error');
- const byStudent=new Map();chosen.forEach(x=>termRowsFor(x.term).forEach(r=>{if(!byStudent.has(r.uid))byStudent.set(r.uid,{...r,terms:{}});byStudent.get(r.uid).terms[x.term.id]=r.total;}));
- const arr=[...byStudent.values()].sort((a,b)=>a.name.localeCompare(b.name));
- let h='<div class="utom-ca-table-wrap"><table class="utom-ca-table"><thead><tr><th>Student</th><th>Student number</th><th>Exam number</th>'+chosen.map(x=>`<th>${safe(x.term.name)}</th>`).join('')+'<th>Annual total</th></tr></thead><tbody>';
- arr.forEach(r=>{let sum=0;h+=`<tr><td>${safe(r.name)}</td><td>${safe(r.studentNo)}</td><td>${safe(r.examNo)}</td>`;chosen.forEach(x=>{const v=Number(r.terms[x.term.id])||0;sum+=v;h+=`<td>${v.toFixed(2)}</td>`;});h+=`<td><strong>${sum.toFixed(2)}</strong></td></tr>`;});h+='</tbody></table></div>';$('lectCAAnnualHost').innerHTML=h;
+ const arr=buildAnnualRows(chosen);
+ let h='<div class="utom-ca-table-wrap"><table class="utom-ca-table"><thead><tr><th>Student name</th><th>Student number</th><th>Exam number</th><th>Phone</th><th>NRC</th>';
+ chosen.forEach(x=>{
+  const links=Object.entries(x.term.assessments||{}).filter(([,link])=>link.role==='ca');
+  links.forEach(([id,link])=>{const a=myAssessments().find(z=>String(z.id)===String(id));h+=`<th>${safe(x.term.name)} · ${safe(a?.name||link.courseName||'Assessment')} (${safe(link.caType||a?.type||'CA')})</th>`;});
+  h+=`<th>${safe(x.term.name)} CA total / ${Number(x.term.caMaximum)||0}</th>`;
+ });
+ h+='<th>Annual CA total</th></tr></thead><tbody>';
+ arr.forEach(r=>{
+  h+=`<tr><td>${safe(r.name)}</td><td>${safe(r.studentNo)}</td><td>${safe(r.examNo)}</td><td>${safe(r.phone)}</td><td>${safe(r.nrc)}</td>`;
+  chosen.forEach(x=>{
+   const links=Object.entries(x.term.assessments||{}).filter(([,link])=>link.role==='ca');
+   links.forEach(([id])=>h+=`<td>${Number(r.terms[x.term.id]?.components?.[id]?.score||0).toFixed(2)}</td>`);
+   h+=`<td><strong>${Number(r.terms[x.term.id]?.total||0).toFixed(2)}</strong></td>`;
+  });
+  h+=`<td><strong>${r.total.toFixed(2)}</strong></td></tr>`;
+ });
+ h+='</tbody></table></div>';$('lectCAAnnualHost').innerHTML=h;
 };
 $('lectCAAnnualDownload').onclick=()=>{
  const chosen=chosenAnnual();if(!chosen.length)return showToast('Select at least one term CA.','error');
- const byStudent=new Map();chosen.forEach(x=>termRowsFor(x.term).forEach(r=>{if(!byStudent.has(r.uid))byStudent.set(r.uid,{...r,extra:{},total:0});byStudent.get(r.uid).extra[x.term.name]=r.total.toFixed(2);byStudent.get(r.uid).total+=r.total;}));
- downloadRows([...byStudent.values()],`UTOM_${$('lectCAAnnualYear').value}_Annual_CA.xlsx`,'Annual CA');
+ const rowsData=buildAnnualRows(chosen).map(r=>{
+  const extra={};
+  chosen.forEach(x=>{
+   const links=Object.entries(x.term.assessments||{}).filter(([,link])=>link.role==='ca');
+   links.forEach(([id,link])=>{
+    const a=myAssessments().find(z=>String(z.id)===String(id));
+    const component=r.terms[x.term.id]?.components?.[id];
+    extra[`${x.term.name} - ${component?.name||a?.name||link.courseName||'Assessment'} (${component?.type||link.caType||'CA'})`]=Number(component?.score||0).toFixed(2);
+   });
+   extra[`${x.term.name} CA total / ${Number(x.term.caMaximum)||0}`]=Number(r.terms[x.term.id]?.total||0).toFixed(2);
+  });
+  return {...r,extra};
+ });
+ downloadRows(rowsData,`UTOM_${$('lectCAAnnualYear').value}_Annual_CA.xlsx`,'Annual CA','Annual CA total');
 };
 function init(){
  if(caReady)return;
@@ -7656,11 +7790,11 @@ console.log('✅ Lecturer dashboard — assignment deadline mode applied. Studen
 </html>
 
 <!-- LECTURER CA / PROMOTION REPLACEMENT NOTES
-     This build keeps the lecturer dashboard's existing Firebase paths and
-     all existing modules. Promotion audiences are restricted to All Students
-     or a register owned by the logged-in lecturer. Continuous Assessment
-     uses academicYears/{year}/terms/{termId} and assessments/{assessmentId}
-     so the administrator's CA workspace can read the same linked records.
-     The lecturer UI only lists terms created by the current lecturer and
-     assessments whose lecturerId matches the authenticated lecturer.
+     Existing student-facing code is untouched. Lecturer CA terms are stored at
+     academicYears/{year}/terms/{termId}; lecturer assessment metadata remains
+     under lecturerAssessments/{assessmentId}; marks are read from
+     lecturerResponses. Lecturer CA lists are restricted by lecturer ID and
+     detected college. This is the lecturer's existing assessment data model;
+     the administrator's separate assessments/assessmentResponses nodes are
+     not rewritten or mirrored by this dashboard.
 -->
