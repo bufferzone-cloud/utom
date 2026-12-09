@@ -10579,7 +10579,7 @@ body.dark-mode .ca-term-score{color:var(--gold);}
                 <button id="backFromTransactionBtn" class="btn-outline" style="margin-bottom:0.6rem;padding:8px 20px;border-radius:50px;border:1.5px solid var(--border-color);background:transparent;font-weight:600;cursor:pointer;font-size:0.8rem;"><i class="fas fa-arrow-left"></i> Back to Profile</button>
                 <h2 style="margin-bottom:0.8rem;border-left:3px solid var(--gold);padding-left:12px;font-size:1.1rem;"><i class="fas fa-receipt" style="color:#F5B042;"></i> Transaction History</h2>
                 <div id="transactionHistoryList"></div>
-                <div id="emptyTransactionMsg" class="empty-state" style="display:none"><i class="fas fa-inbox"></i> No transactions yet.<br /><small>Purchase a course, subfolder or shop item to see your history here.</small></div>
+                <div id="emptyTransactionMsg" class="empty-state" style="display:none"><i class="fas fa-inbox"></i> No transactions yet.<br /><small>Purchase a course, topic or shop item to see your history here.</small></div>
             </div>
 
             <!-- DOC FULL PAGE -->
@@ -11472,15 +11472,15 @@ function getPromoTargetDescription(p) {
     if (courseId) parts.push(`Course: ${course?.name || 'Selected course'}`);
     if (subfolderId) {
         const parent = subfolder ? allCourses.find(x => String(x.id) === String(subfolder.courseId)) : null;
-        parts.push(`Subfolder: ${parent ? parent.name + ' › ' : ''}${subfolder?.name || 'Selected subfolder'}`);
+        parts.push(`Topic: ${parent ? parent.name + ' › ' : ''}${subfolder?.name || 'Selected topic'}`);
     }
 
     if (!courseId && !subfolderId) {
         if (p.applicableTo === 'courses') parts.push('All courses');
-        else if (p.applicableTo === 'subfolders') parts.push('All subfolders');
+        else if (p.applicableTo === 'subfolders') parts.push('All topics');
         else if (p.applicableTo === 'specific-course') parts.push(`Course: ${course?.name || 'Selected course'}`);
-        else if (p.applicableTo === 'specific-subfolder') parts.push(`Subfolder: ${subfolder?.name || 'Selected subfolder'}`);
-        else if (!parts.length) parts.push('All courses and subfolders');
+        else if (p.applicableTo === 'specific-subfolder') parts.push(`Topic: ${subfolder?.name || 'Selected topic'}`);
+        else if (!parts.length) parts.push('All courses and topics');
     }
     return parts.join(' · ');
 }
@@ -14371,7 +14371,7 @@ function showExpirationModal(itemId, itemName, amount, itemType = 'course') {
     const infoLine = document.getElementById('expInfoLine');
        if (infoLine) {
         if (itemType === 'subfolder') {
-            infoLine.textContent = 'This subfolder has been removed from your library. Purchase it again to regain access.';
+            infoLine.textContent = 'This topic has been removed from your library. Purchase it again to regain access.';
         } else if (itemType === 'program') {
             infoLine.textContent = 'This program has been removed from your library. Purchase it again to regain access.';
         } else {
@@ -15274,7 +15274,7 @@ function renderTransactionHistory() {
         let typeBadgeHtml = '';
         const itemType = (tx.itemType || 'course').toLowerCase();
         if (itemType === 'subfolder') {
-            typeBadgeHtml = `<span class="tx-type-badge subfolder"><i class="fas fa-folder"></i> Subfolder</span>`;
+            typeBadgeHtml = `<span class="tx-type-badge subfolder"><i class="fas fa-folder"></i> Topic</span>`;
         } else if (itemType === 'shop') {
             typeBadgeHtml = `<span class="tx-type-badge shop"><i class="fas fa-store"></i> Shop</span>`;
         } else if (['test','quiz','exam','assignment'].includes(itemType)) {
@@ -15414,7 +15414,7 @@ function generateReceiptHTML(tx) {
     const screenshotUrl = tx.screenshot || '';
 
     const itemType = (tx.itemType || 'course').toLowerCase();
-    const typeLabels = { course: 'Course', subfolder: 'Subfolder', shop: 'Express Shop Order', test: 'Test', quiz: 'Quiz', exam: 'Exam', assignment: 'Assignment' };
+    const typeLabels = { course: 'Course', subfolder: 'Topic', shop: 'Express Shop Order', test: 'Test', quiz: 'Quiz', exam: 'Exam', assignment: 'Assignment' };
     const typeLabel = typeLabels[itemType] || 'Item';
 
     return `
@@ -16434,16 +16434,16 @@ function renderCourseDetail(course) {
     if (coursePromoPreviewOnly) {
         container.innerHTML = subfolders.length ? `
             <div style="padding:12px 14px;margin-bottom:10px;border:1px solid rgba(245,176,66,.35);border-radius:14px;background:rgba(245,176,66,.08);color:var(--text);font-size:.78rem;font-weight:700;">
-                <i class="fas fa-lock" style="color:var(--gold-dark);"></i> Course preview — subfolders are listed below. Unlock this course by completing payment or applying the available promotion.
+                <i class="fas fa-lock" style="color:var(--gold-dark);"></i> Course preview — topics are listed below. Unlock this course by completing payment or applying the available promotion.
             </div>
             ${subfolders.map(sf => `<div class="subfolder-item ca-course-promo-locked" style="margin-bottom:8px;opacity:.78;pointer-events:none;">
                 <div class="subfolder-header" aria-disabled="true" style="cursor:not-allowed;pointer-events:none;">
                     <div style="display:flex;align-items:center;gap:10px;font-weight:800;font-size:.82rem;color:var(--text);"><i class="fas fa-lock" style="color:var(--gold-dark);"></i>${escapeHtml(sf.name)}</div>
                     <span style="font-size:.65rem;font-weight:800;color:var(--text-secondary);">LOCKED</span>
                 </div>
-            </div>`).join('')}` : '<p class="empty-state">No subfolders in this course yet.</p>';
+            </div>`).join('')}` : '<p class="empty-state">No topics in this course yet.</p>';
     } else if (subfolders.length === 0) {
-        container.innerHTML = '<p class="empty-state">No subfolders in this course yet.</p>';
+        container.innerHTML = '<p class="empty-state">No topics in this course yet.</p>';
     } else {
 
         container.innerHTML = subfolders.map(sf => {
@@ -16489,7 +16489,7 @@ function renderCourseDetail(course) {
             let actionHtml = '';
             if (!courseUnlocked) {
                 actionHtml = `<div style="text-align:center;padding:12px 0 4px 0;color:#b45309;font-weight:700;font-size:0.82rem;">
-                    <i class="fas fa-lock"></i> Unlock the course to access this subfolder
+                    <i class="fas fa-lock"></i> Unlock the course to access this topic
                 </div>`;
             } else if (sfPending) {
                 actionHtml = `<div style="text-align:center;padding:12px 0 4px 0;color:#e65100;font-weight:600;font-size:0.85rem;">
@@ -16498,7 +16498,7 @@ function renderCourseDetail(course) {
             } else if (!sfContentUnlocked && sfIsPaid) {
                 actionHtml = `<div style="text-align:center;padding:12px 0 4px 0;">
                     <button class="subfolder-buy-btn" data-sfid="${sf.id}">
-                        <i class="fas fa-shopping-cart"></i> Buy Subfolder — ZMW ${sfPrice}
+                        <i class="fas fa-shopping-cart"></i> Buy Topic — ZMW ${sfPrice}
                     </button>
                 </div>`;
             }
@@ -16522,7 +16522,7 @@ function renderCourseDetail(course) {
                 <div class="subfolder-content">
                     ${videosHtml}
                     ${docsHtml}
-                    ${!videos.length && !docs.length ? '<p class="empty-state">No content in this subfolder yet.</p>' : ''}
+                    ${!videos.length && !docs.length ? '<p class="empty-state">No content in this topic yet.</p>' : ''}
                     ${actionHtml}
                 </div>
             </div>`;
@@ -17659,7 +17659,7 @@ async function applyStudentPromotion(promoId) {
     const titleEl = document.getElementById('paymentCourseTitle');
 
     if (!item || !currentUser || !amountEl || !titleEl) {
-        addNotification('warning', 'Open the payment page for a program, course, or subfolder before applying a promotion.');
+        addNotification('warning', 'Open the payment page for a program, course, or topic before applying a promotion.');
         return false;
     }
 
@@ -17851,7 +17851,7 @@ function showAutoEnrollPopup(item, itemType, expiresAt) {
 
     document.getElementById('autoEnrollItemName').textContent = item.name || 'this item';
     document.getElementById('autoEnrollItemType').textContent =
-        itemType === 'subfolder' ? 'Subfolder' : (itemType === 'program' ? 'Program' : 'Course');
+        itemType === 'subfolder' ? 'Topic' : (itemType === 'program' ? 'Program' : 'Course');
 
     let expiryText = '♾️ Lifetime access';
     if (expiresAt) {
