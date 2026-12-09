@@ -7742,7 +7742,7 @@ window.renderProfileView = function(){
         function academicLoadYears(){
             onValue(academicYearsRef, snap => {
                 const raw=snap.val()||{};
-                academicYears=Object.entries(raw).map(([year,value])=>({year,...value,terms:Object.entries(value.terms||{}).map(([id,t])=>({id,...t})).filter(t=>String(t.lecturerId||t.createdBy||t.scope?.lecturerId||'')===String(currentLecturer?.uid||''))})).filter(y=>y.terms.length>0).sort((a,b)=>Number(b.year)-Number(a.year));
+                academicYears=Object.entries(raw).map(([year,value])=>({year,...value,terms:Object.entries(value.terms||{}).map(([id,t])=>({id,...t})).filter(t=>[t.lecturerId,t.createdBy,t.scope?.lecturerId].filter(Boolean).map(String).includes(String(currentLecturer?.uid||'')))})).filter(y=>y.terms.length>0).sort((a,b)=>Number(b.year)-Number(a.year));
                 if(!academicActiveYear && academicYears.length) academicActiveYear=String(academicYears[0].year);
                 academicRenderSelectors(); academicRenderAssignments();
                 if(document.getElementById('academicTermsManagement')?.style.display!=='none')academicRenderCreatedTerms();
@@ -9909,12 +9909,12 @@ window.renderProfileView = function(){
             const workspace=document.createElement('div');workspace.id='utomCAWorkspace';
             workspace.innerHTML=`
                 <div id="utomCAHome" class="utom-ca-home-grid">
-                    <button type="button" class="utom-ca-home-card" data-open-page="create"><span class="ico"><i class="fas fa-square-plus"></i></span><strong>Create Assessment</strong><small>Choose a college, academic year, qualification, programme, intake, programme term and class, then attach two existing assessments</small></button>
+                    <button type="button" class="utom-ca-home-card" data-open-page="create"><span class="ico"><i class="fas fa-square-plus"></i></span><strong>Create CA</strong><small>Open the CA creation page, choose the academic year, qualification, programme, intake, programme term and class, then attach two existing assessments</small></button>
                     <button type="button" class="utom-ca-home-card" data-open-page="manage"><span class="ico"><i class="fas fa-folder-open"></i></span><strong>Manage Existing CA</strong><small>Preview existing CA records, check member totals and delete a CA when necessary</small></button>
                     <button type="button" class="utom-ca-home-card" data-open-page="annual"><span class="ico"><i class="fas fa-file-circle-check"></i></span><strong>Annual CA Download</strong><small>Select completed term CAs for a college and programme, then preview or export the annual result</small></button>
                 </div>
                 <section id="utomCACreatePage" class="utom-ca-work-page">
-                    <div class="utom-ca-page-head"><button type="button" class="utom-ca-back" data-go-home><i class="fas fa-arrow-left"></i> CA menu</button><div><h3>Create Assessment</h3><p>Select the academic year, qualification, programme, intake, study mode and a term configured for that programme.</p></div></div>
+                    <div class="utom-ca-page-head"><button type="button" class="utom-ca-back" data-go-home><i class="fas fa-arrow-left"></i> CA menu</button><div><h3>Create CA</h3><p>Select the academic year, qualification, programme, intake, study mode and a term configured for that programme.</p></div></div>
                     <div class="utom-ca-step"><span>1</span> Student group and academic period</div>
                     <div class="utom-ca-form-grid">
                         <div class="utom-ca-field"><label>Your college · automatically detected</label><input id="utomCACreateCollegeDisplay" type="text" readonly placeholder="Loading your college..."><select id="utomCACreateCollege" style="display:none" aria-hidden="true"><option value="">Select college</option></select></div>
@@ -10002,10 +10002,24 @@ window.renderProfileView = function(){
                 preserve(byId('utomCACreateCollege'),()=>fillSelect(byId('utomCACreateCollege'),collegeList,'Select college',c=>c.name||c.collegeName));
                 preserve(byId('utomCAManageCollege'),()=>fillSelect(byId('utomCAManageCollege'),collegeList,'All colleges',c=>c.name||c.collegeName));
                 preserve(byId('utomCAAnnualCollege'),()=>fillSelect(byId('utomCAAnnualCollege'),collegeList,'Select college',c=>c.name||c.collegeName));
-                const norm=v=>String(v||'').trim().toLowerCase().replace(/[^a-z0-9]/g,'');
+                const norm=v=>String(v??'').trim().toLowerCase().replace(/[^a-z0-9]/g,'');
                 const lecturer=currentLecturer||{};
-                const collegeKeys=[lecturer.collegeId,lecturer.institutionId,lecturer.assignedCollegeId,lecturer.collegeName,lecturer.collegeCode,lecturer.college].filter(Boolean).map(norm);
-                const ownCollege=collegeList.find(c=>collegeKeys.includes(norm(c.id))||collegeKeys.includes(norm(c.name||c.collegeName))||collegeKeys.includes(norm(c.centerCode||c.code||c.tva)));
+                const profile=lecturer.profile||lecturer.personalDetails||lecturer.details||{};
+                const collegeObject=lecturer.college&&typeof lecturer.college==='object'?lecturer.college:{};
+                const institutionObject=lecturer.institution&&typeof lecturer.institution==='object'?lecturer.institution:{};
+                const assignedObject=lecturer.assignedCollege&&typeof lecturer.assignedCollege==='object'?lecturer.assignedCollege:{};
+                const collegeKeys=[
+                    lecturer.collegeId,lecturer.institutionId,lecturer.assignedCollegeId,
+                    lecturer.collegeName,lecturer.institutionName,lecturer.collegeCode,lecturer.centerCode,lecturer.tva,
+                    typeof lecturer.college==='string'?lecturer.college:'',
+                    profile.collegeId,profile.institutionId,profile.assignedCollegeId,profile.collegeName,profile.institutionName,profile.collegeCode,
+                    collegeObject.id,collegeObject.collegeId,collegeObject.name,collegeObject.collegeName,collegeObject.code,collegeObject.centerCode,
+                    institutionObject.id,institutionObject.name,institutionObject.collegeName,institutionObject.code,
+                    assignedObject.id,assignedObject.collegeId,assignedObject.name,assignedObject.collegeName,assignedObject.code
+                ].filter(v=>v!==undefined&&v!==null&&String(v).trim()!=='').map(norm);
+                const ownCollege=collegeList.find(c=>[
+                    c.id,c.collegeId,c.name,c.collegeName,c.centerCode,c.code,c.tva
+                ].some(v=>v!==undefined&&v!==null&&collegeKeys.includes(norm(v))));
                 const fixedCollegeId=ownCollege?String(ownCollege.id):'';
                 [['utomCACreateCollege','utomCACreateCollegeDisplay'],['utomCAManageCollege','utomCAManageCollegeDisplay'],['utomCAAnnualCollege','utomCAAnnualCollegeDisplay']].forEach(([selectId,inputId])=>{
                     const select=byId(selectId),display=byId(inputId);
@@ -10018,7 +10032,6 @@ window.renderProfileView = function(){
                 const yearSelects=[byId('utomCACreateYear'),byId('utomCAManageYear'),byId('utomCAAnnualYear')];
                 yearSelects.forEach((el,i)=>preserve(el,()=>{el.innerHTML=`<option value="">${i===0?'Select academic year':'All years'}</option>`+yearList.map(y=>`<option value="${academicSafe(y.year)}">${academicSafe(y.year)}</option>`).join('');}));
                 if(byId('utomCACreateCollege').value){
-                    populateAnnualPrograms();
                     populateAnnualPrograms();
                     const oldQ=byId('utomCACreateQualification').value,oldProgram=byId('utomCACreateProgram').value,oldIntake=byId('utomCACreateIntake').value,oldMode=byId('utomCACreateStudyMode').value,oldTerm=byId('utomCACreateTerm').value,oldClass=byId('utomCACreateClass').value;
                     populateCreateDependents();
@@ -10384,7 +10397,10 @@ window.renderProfileView = function(){
             function termRecords(){
                 const out=[];
                 academicYears.forEach(y=>(y.terms||[]).forEach(t=>{
-                    const scope=scopeFromTerm(t);if(!scope||String(t.lecturerId||t.createdBy||scope.lecturerId||'')!==String(currentLecturer?.uid||''))return;
+                    const scope=scopeFromTerm(t);
+                    const ownerIds=[t.lecturerId,t.createdBy,scope?.lecturerId].filter(Boolean).map(String);
+                    const assignedCollege=String(byId('utomCACreateCollege')?.value||'');
+                    if(!scope||!currentLecturer?.uid||!ownerIds.includes(String(currentLecturer.uid))||!assignedCollege||String(scope.collegeId||t.collegeId||'')!==assignedCollege)return;
                     const count=Object.values(t.assessments||{}).filter(x=>x?.role==='ca').length;
                     if(count)out.push({year:String(y.year),term:t,scope});
                 }));
@@ -10525,7 +10541,14 @@ window.renderProfileView = function(){
             academicRenderSelectors=function(){originalRenderSelectors();populateCommonSelectors();};
             const originalLoadYears=academicLoadYears;
             academicLoadYears=function(){originalLoadYears();setTimeout(()=>{populateCommonSelectors();renderManage();renderAnnualTerms();},300);};
-            setTimeout(()=>{populateCommonSelectors();renderManage();},250);
+            setTimeout(()=>{populateCommonSelectors();renderManage();renderAnnualTerms();},250);
+            // The lecturer profile can arrive after this CA workspace is first built.
+            // Re-run the same college lock and all scoped lists after authentication.
+            window.lecturerCARefreshScope=function(){
+                populateCommonSelectors();
+                renderManage();
+                renderAnnualTerms();
+            };
             showPage('home');
         })()
 
@@ -10534,6 +10557,9 @@ window.renderProfileView = function(){
         attachRealtime = function(){
             lecturerAttachRealtimeBeforeCA();
             lecturerAcademicSyncCaches();
+            // currentLecturer is populated by the authenticated profile loader above.
+            // Refresh the CA workspace now so its college is locked to this lecturer.
+            if(typeof window.lecturerCARefreshScope==='function')window.lecturerCARefreshScope();
             onValue(assessmentsRef, snap=>{ assessments=Object.entries(snap.val()||{}).map(([id,a])=>({...a,id})).filter(a=>String(a.lecturerId||'')===String(currentLecturer?.uid||'')); academicRenderSelectors(); academicRenderAssignments(); });
             onValue(assessmentFoldersRef, snap=>{ assessmentFolders=Object.entries(snap.val()||{}).map(([id,f])=>({...f,id})).filter(f=>String(f.lecturerId||'')===String(currentLecturer?.uid||'')); });
             onValue(assessmentResponsesRef, snap=>{ assessmentResponses=Object.entries(snap.val()||{}).map(([id,r])=>({...r,id})).filter(r=>assessments.some(a=>String(a.id)===String(r.assessmentId))); academicRenderAssignments(); });
