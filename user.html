@@ -11823,6 +11823,8 @@ let notifications = [];
 let watchedVideos = new Set();
 let offlineVideos = new Set();
 let selectedCourse = null;
+// Opens a paid course automatically once its payment is confirmed by the approval feed.
+let _courseToOpenAfterApproval = null;
 let selectedItemType = 'course';
 let paymentScreenshotUrl = null;
 let currentSearch = '';
@@ -12313,6 +12315,18 @@ function listenForApprovedPurchaseRemovals(uid) {
     });
 }
 
+function tryOpenCourseAfterApproval() {
+    if (!_courseToOpenAfterApproval) return;
+    const course = allCourses.find(c => String(c.id) === String(_courseToOpenAfterApproval));
+    if (!course || !checkCourseAccess(course)) return;
+    _courseToOpenAfterApproval = null;
+    selectedCourse = course;
+    renderCourseDetail(course);
+    hideCourseLoader();
+    closeCourseViewModal();
+    showPage('courseDetail', { courseId: course.id });
+}
+
 function rebuildApprovedFromBothSources() {
     approvedCourses.clear();
     approvedCoursesData = {};
@@ -12351,8 +12365,9 @@ function rebuildApprovedFromBothSources() {
     renderStudentHome();
     renderMyLearn();
     renderOfflinePage();
-    if (selectedCourse) renderCourseDetail(selectedCourse);
+    if (selectedCourse && checkCourseAccess(selectedCourse)) renderCourseDetail(selectedCourse);
     _refreshActiveProgramView();
+    tryOpenCourseAfterApproval();
     if (document.getElementById('transactionHistoryPage').classList.contains('active-page')) {
         renderTransactionHistory();
     }
@@ -15303,8 +15318,9 @@ async function loadApprovedCourses(uid) {
 
             renderAllCourses();
             renderMyLearn();
-            if (selectedCourse) renderCourseDetail(selectedCourse);
-             _refreshActiveProgramView();    
+            if (selectedCourse && checkCourseAccess(selectedCourse)) renderCourseDetail(selectedCourse);
+             _refreshActiveProgramView();
+            tryOpenCourseAfterApproval();    
             if (document.getElementById('transactionHistoryPage').classList.contains('active-page')) {
                 renderTransactionHistory();
             }
@@ -16813,38 +16829,42 @@ window.openCourseViewModal = function(courseId) {
 function showPaidCourseTopicsModal(course) {
     const modal = document.getElementById('courseViewModal');
     const content = document.getElementById('courseViewContent');
-    if (!modal || !content) return;
-    const topics = allSubfolders.filter(topic => String(topic.courseId) === String(course.id));
+    if (!modal || !content || !course) return;
+
+    // This preview deliberately exposes topic names only — never topic contents,
+    // videos, documents, or the course learning page before access is approved.
+    const topics = allSubfolders
+        .filter(topic => String(topic.courseId) === String(course.id))
+        .sort((a, b) => (a.order || 0) - (b.order || 0));
     const pending = pendingPurchases[course.id] !== undefined;
-    const topicList = topics.length ? topics.map((topic,index) => `
+    const topicList = topics.length ? topics.map((topic, index) => `
         <div class="paid-course-topic-row">
-            <span class="paid-course-topic-index">${String(index+1).padStart(2,'0')}</span>
-            <span class="paid-course-topic-name"><i class="fas fa-lock"></i>${escapeHtml(topic.name || 'Untitled topic')}</span>
-            <span class="paid-course-topic-lock">LOCKED</span>
+            <span class="paid-course-topic-index">${String(index + 1).padStart(2, '0')}</span>
+            <span class="paid-course-topic-name">${escapeHtml(topic.name || 'Untitled topic')}</span>
+            <i class="fas fa-lock paid-course-topic-lock" aria-label="Locked"></i>
         </div>`).join('') : '<p class="empty-state">No topics have been added to this course yet.</p>';
+
     content.innerHTML = `
         <div class="paid-course-preview">
             <div class="paid-course-preview-hero">
                 <span class="paid-course-preview-icon"><i class="fas fa-lock"></i></span>
-                <span class="paid-course-preview-label">PREMIUM COURSE</span>
+                <span class="paid-course-preview-label">COURSE LOCKED</span>
                 <h2>${escapeHtml(course.name || 'Course')}</h2>
-                <p>${escapeHtml(course.description || 'Unlock this course to access all its topics and learning materials.')}</p>
-            </div>
-            <div class="paid-course-preview-summary">
-                <span><i class="fas fa-folder-open"></i> ${topics.length} topic${topics.length===1?'':'s'} included</span>
-                <strong>ZMW ${Number(course.price || 0).toLocaleString()}</strong>
             </div>
             <div class="paid-course-topic-list">
-                <h3>Topics included in this course</h3>
+                <h3>Topics in this course</h3>
                 ${topicList}
             </div>
-            <div class="paid-course-unlock-note"><i class="fas fa-shield-alt"></i> Topics and learning materials remain locked until your course payment is approved.</div>
             ${pending
-                ? '<button type="button" class="btn-pending paid-course-pay-btn" disabled><i class="fas fa-hourglass-half"></i> Payment Pending</button>'
-                : `<button type="button" class="btn-buy paid-course-pay-btn" id="paidCourseTopicsPayBtn"><i class="fas fa-unlock-alt"></i> Pay ZMW ${Number(course.price || 0).toLocaleString()} to unlock topics</button>`}
+                ? '<button type="button" class="btn-pending paid-course-pay-btn" disabled><i class="fas fa-hourglass-half"></i> Payment Pending Approval</button>'
+                : `<button type="button" class="btn-buy paid-course-pay-btn" id="paidCourseTopicsPayBtn"><i class="fas fa-lock"></i> Pay ZMW ${Number(course.price || 0).toLocaleString()} to unlock course</button>`}
         </div>`;
+
     modal.classList.add('open');
+
     document.getElementById('paidCourseTopicsPayBtn')?.addEventListener('click', () => {
+        // Remember the requested course; it opens only when Firebase reports approval.
+        _courseToOpenAfterApproval = course.id;
         closeCourseViewModal();
         openPaymentPage(course, 'course');
     });
@@ -16987,6 +17007,11 @@ function sortVideosByAdminOrder(list) {
 // ===== RENDER COURSE DETAIL =====
 // ===== RENDER COURSE DETAIL =====
 function renderCourseDetail(course) {
+    if (!course) return;
+    if (!checkCourseAccess(course)) {
+        showPaidCourseTopicsModal(course);
+        return;
+    }
     const heroContainer = document.getElementById('courseHeroContainer');
     const isApproved = approvedCourses.has(course.id);
     const isPending = pendingPurchases[course.id] !== undefined;
