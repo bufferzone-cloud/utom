@@ -1867,7 +1867,7 @@ const firebaseConfig = {
 };
 const CLOUD_NAME = 'dd3lcymrk';
 const UPLOAD_PRESET = 'h3eyhc2o';
-const LOGIN_PAGE = 'login.html';
+const LOGIN_PAGE = 'index.html';
 const HOME_PAGE = 'index.html';
 
 const app = initializeApp(firebaseConfig);
@@ -7501,9 +7501,21 @@ const termRows=(p,mode)=>{
  return out;
 };
 function showPage(page){
- $('lecturerCAHome').style.display=page==='home'?'grid':'none';
- ['create','components','preview','manage','annual'].forEach(k=>$('lectCA'+k[0].toUpperCase()+k.slice(1)+'Page').classList.toggle('active',k===page));
- const sc=document.querySelector('.app-content');if(sc)sc.scrollTo({top:Math.max(0,root.offsetTop-12),behavior:'smooth'});
+ const pages={
+  create:'lecturerCACreatePage',
+  components:'lectCAComponentsPage',
+  preview:'lectCAPreviewPage',
+  manage:'lectCAManagePage',
+  annual:'lectCAAnnualPage'
+ };
+ const home=$('lecturerCAHome');
+ if(home) home.style.display=page==='home'?'grid':'none';
+ Object.entries(pages).forEach(([key,id])=>{
+  const el=$(id);
+  if(el) el.classList.toggle('active',key===page);
+ });
+ const sc=document.querySelector('.app-content');
+ if(sc) sc.scrollTo({top:Math.max(0,root.offsetTop-12),behavior:'smooth'});
 }
 function resolveCollege(){
  college=lecturerCollege();
@@ -7610,7 +7622,12 @@ function refreshYears(){
   const raw=snap.val()||{};
   caYears=Object.entries(raw).map(([year,v])=>({year,...(v||{}),terms:rows(v?.terms)}));
   renderYearOptions();
- },err=>{console.error('Could not load lecturer CA records:',err);showToast('Could not load CA records: '+(err?.message||'database read failed'),'error');});
+ },err=>{
+  console.error('Could not load lecturer CA records:',err);
+  const list=$('lectCAManageList');
+  if(list)list.innerHTML='<div class="utom-ca-empty">CA records could not be loaded. Check your connection and database read permissions, then reopen this page.</div>';
+  showToast('Could not load CA records: '+(err?.message||'database read failed'),'error');
+ });
 }
 function availableAssessments(){
  return myAssessments().filter(a=>!a.academicTermId||String(a.academicTermId)===String(activeTermId));
@@ -7773,6 +7790,7 @@ $('lectCAAnnualDownload').onclick=()=>{
 };
 function init(){
  if(caReady)return;
+ if(!currentLecturer || !registrationSetup || !Object.keys(registrationSetup).length)return;
  if(!resolveCollege())return;
  caReady=true;
  populateCreate();fill($('lectCAYear'),[], 'Select academic year',x=>x.year);
@@ -7780,7 +7798,17 @@ function init(){
  refreshYears();
 }
 const originalShowSection=showSection;
-showSection=function(id,params={},fromPopState=false){originalShowSection(id,params,fromPopState);if(id==='caPage'){if(!caReady)init();if(college)showPage('home');}};
+showSection=function(id,params={},fromPopState=false){
+ originalShowSection(id,params,fromPopState);
+ if(id==='caPage'){
+  if(!caReady)init();
+  if(college){
+   showPage('home');
+   renderManage();
+   renderYearOptions();
+  }
+ }
+};
 onValue(registrationSetupRef,snap=>{if(!caReady){registrationSetup=snap.val()||registrationSetup;init();}},err=>console.warn('Lecturer CA college detection:',err));
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })();
