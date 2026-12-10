@@ -372,6 +372,24 @@ table.rpt .pill{display:inline-block;padding:3px 10px;border-radius:12px;
   .two-col{grid-template-columns:1fr}
   .grade-ring{width:46px;height:46px;font-size:12px}
 }
+
+/* ===== EXPANDED REPORTS: cohort summaries, long tables and mobile safety ===== */
+.kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin:12px 0 16px}
+.kpi-grid .kpi{min-width:0}
+.info-banner{display:flex;align-items:flex-start;gap:10px;padding:12px 14px;background:#fff8ed;border:1px solid #f5dfbd;border-radius:12px;color:#76501b;font-size:11px;line-height:1.6}
+.info-banner i{margin-top:2px}
+.info-banner code{background:rgba(255,255,255,.75);padding:1px 4px;border-radius:4px}
+.nav[data-module]{white-space:normal}
+.section-body-inner{min-width:0}
+.tbl-wrap{max-width:100%;overflow:auto}
+.rpt{min-width:760px}
+@media(max-width:640px){
+  .kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .kpi-grid .kpi{padding:12px}
+  .rpt{min-width:900px}
+  .info-banner{font-size:10px}
+}
+
 </style>
 </head>
 <body>
@@ -436,6 +454,19 @@ table.rpt .pill{display:inline-block;padding:3px 10px;border-radius:12px;
     <button class="nav" data-module="lecturers">
       <i class="fas fa-chalkboard"></i><span>Lecturers</span></button>
     <div class="divider"></div>
+    <button class="nav" data-module="registration">
+      <i class="fas fa-id-card"></i><span>Registration &amp; Academic Structure</span></button>
+    <button class="nav" data-module="attendance">
+      <i class="fas fa-clipboard-user"></i><span>Attendance &amp; Class Registers</span></button>
+    <button class="nav" data-module="continuousAssessment">
+      <i class="fas fa-chart-column"></i><span>Continuous Assessment</span></button>
+    <button class="nav" data-module="engagement">
+      <i class="fas fa-play-circle"></i><span>Learning &amp; Engagement</span></button>
+    <button class="nav" data-module="communications">
+      <i class="fas fa-bullhorn"></i><span>Promotions &amp; Communications</span></button>
+    <button class="nav" data-module="contentLibrary">
+      <i class="fas fa-layer-group"></i><span>Content &amp; Lecturer Operations</span></button>
+    <div class="divider"></div>
     <a class="nav" href="admin.html"><i class="fas fa-arrow-left"></i><span>Back to Admin</span></a>
   </nav>
 </aside>
@@ -485,7 +516,15 @@ const S = {
   lecturerPendingPurchases:{}, lecturerApprovedPurchases:{},
   bannedUsers:{}, expressProducts:{}, expressOrders:{}, expressPayments:{},
   expressCategories:{}, expressPickupLocations:{}, expressSettings:{},
-  lecturerData:{}, notifications:{}, paperDrafts:{}
+  lecturerData:{}, notifications:{}, paperDrafts:{},
+  programs:{}, registrationSetup:{}, academicYears:{},
+  attendanceRegisters:{}, attendanceSubmissions:{}, registerAttendance:{},
+  comments:{}, inAppNotifications:{}, promotions:{},
+  classNotes:{}, registerNotes:{}, videoWatchLog:{},
+  lecturerMessages:{}, studentLecturerMessages:{}, lecturerPopups:{},
+  lecturerAssessmentFolders:{}, lecturerPaperDrafts:{},
+  pendingLecturerContent:{}, assessmentDrafts:{},
+  paymentSettings:{}, lecturerSettings:{}
 };
 
 const STATE = {
@@ -600,9 +639,30 @@ function attachListeners(){
     expressCategories:'expressCategories',
     expressPickupLocations:'expressPickupLocations',
     expressSettings:'expressSettings',
-    lecturers:'lecturerData',           // ← exact path from admin
+    lecturers:'lecturerData',           // exact path from admin
     notifications:'notifications',
-    paperDrafts:'paperDrafts'
+    paperDrafts:'paperDrafts',
+    programs:'programs',
+    registrationSetup:'system/registrationSetup',
+    academicYears:'academicYears',
+    attendanceRegisters:'attendanceRegisters',
+    attendanceSubmissions:'attendanceSubmissions',
+    registerAttendance:'registerAttendance',
+    comments:'comments',
+    inAppNotifications:'inAppNotifications',
+    promotions:'promotions',
+    classNotes:'classNotes',
+    registerNotes:'registerNotes',
+    videoWatchLog:'videoWatchLog',
+    lecturerMessages:'lecturerMessages',
+    studentLecturerMessages:'studentLecturerMessages',
+    lecturerPopups:'lecturerPopups',
+    lecturerAssessmentFolders:'lecturerAssessmentFolders',
+    lecturerPaperDrafts:'lecturerPaperDrafts',
+    pendingLecturerContent:'pendingLecturerContent',
+    assessmentDrafts:'assessmentDrafts',
+    paymentSettings:'system/paymentSettings',
+    lecturerSettings:'system/lecturerSettings'
   };
   const paths = Object.keys(pathMap);
   const total = paths.length;
@@ -610,7 +670,7 @@ function attachListeners(){
     onValue(ref(db, p), snap => {
       S[pathMap[p]] = snap.val() || {};
       readyCount++;
-      if(readyCount >= Math.min(total, 15)){
+      if(readyCount >= Math.min(total, 18)){
         document.getElementById('loader').classList.add('hidden');
         render();
       }
@@ -2878,6 +2938,728 @@ MODULES.lecturers = {
   }
 };
 
+
+/* =================================================================
+   UTOM EXPANDED REPORTING LAYER
+   These reports are read-only. They consume the existing Firebase
+   nodes used by the current Admin, Lecturer, Registration and Student
+   pages. No existing record is renamed, rewritten or deleted.
+================================================================= */
+
+const reportText = value => String(value == null ? '' : value).trim();
+const reportObj = value => value && typeof value === 'object' ? value : {};
+const reportEntries = value => Object.entries(reportObj(value));
+const reportCustom = user => reportObj(user?.customFields);
+const reportField = (user, keys) => {
+  const cf = reportCustom(user);
+  for (const key of keys) {
+    const v = cf[key] ?? user?.[key];
+    if (v !== undefined && v !== null && reportText(v) !== '') return reportText(v);
+  }
+  return '';
+};
+const reportName = user => {
+  const first = reportText(user?.firstName);
+  const last = reportText(user?.lastName);
+  return [first, reportText(user?.middleName), last].filter(Boolean).join(' ')
+    || reportText(user?.name || user?.fullName || user?.email) || 'Unknown student';
+};
+const reportTime = value => {
+  if (value == null || value === '') return 0;
+  if (typeof value === 'number') return value < 100000000000 ? value * 1000 : value;
+  const n = Number(value);
+  if (Number.isFinite(n) && n > 0) return n < 100000000000 ? n * 1000 : n;
+  const d = Date.parse(value);
+  return Number.isFinite(d) ? d : 0;
+};
+const reportRows = object => reportEntries(object).map(([id, value]) => ({ id, ...reportObj(value) }));
+const reportStudentRows = () => reportRows(S.users).map(u => {
+  const cf = reportCustom(u);
+  const collegeId = reportField(u, ['collegeId']);
+  const collegeName = reportField(u, ['collegeName','college']);
+  const qualificationId = reportField(u, ['qualificationId']);
+  const qualificationName = reportField(u, ['qualificationName','qualification']);
+  const programId = reportField(u, ['programId']);
+  const programName = reportField(u, ['programName','program']);
+  const intakeId = reportField(u, ['intakeId']);
+  const intakeName = reportField(u, ['intakeName','intake']);
+  const category = reportField(u, ['category','classId','classCategory','className','class']);
+  const studyMode = reportField(u, ['studyMode','mode']);
+  return {
+    ...u, fullName:reportName(u), nrc:reportField(u,['nrc','nrcNumber']),
+    studentNo:reportField(u,['studentId','studentNumber']),
+    gender:reportField(u,['gender']),
+    phone:reportField(u,['phone','phoneNumber']),
+    collegeId, collegeName, qualificationId, qualificationName,
+    programId, programName, intakeId, intakeName, category, studyMode,
+    email:reportText(u.email), registeredAt:reportTime(u.createdAt||u.registeredAt||u.timestamp)
+  };
+});
+function reportRegistrationConfig(){
+  return reportObj(S.registrationSetup);
+}
+function reportCollegeRows(){
+  return reportRows(reportRegistrationConfig().colleges).map(c=>({
+    ...c, label:reportText(c.name||c.collegeName||c.title)||'Unnamed college',
+    code:reportText(c.centerCode||c.code||c.tva),
+    intakes:reportRows(c.intakes), programs:reportRows(c.programs)
+  }));
+}
+function reportQualificationRows(){
+  return reportRows(reportRegistrationConfig().qualifications)
+    .filter(q=>q.enabled!==false)
+    .sort((a,b)=>num(a.order)-num(b.order));
+}
+function reportAllPrograms(){
+  const configPrograms = reportCollegeRows().flatMap(c => c.programs.map(p=>({
+    ...p, collegeId:c.id, collegeName:c.label,
+    qualificationName:reportText(p.qualificationName||p.level)
+  })));
+  const standalone = reportRows(S.programs).map(p=>({
+    ...p, collegeName:reportText(p.collegeName||p.college||'')
+  }));
+  const map = new Map();
+  [...configPrograms,...standalone].forEach(p=>map.set(String(p.id),p));
+  return [...map.values()];
+}
+function reportStudentMatchesScope(student, scope){
+  if(!scope) return true;
+  const pairs = [
+    [['collegeId'],['collegeId']],
+    [['programId'],['programId']],
+    [['intakeId'],['intakeId']],
+    [['qualificationId'],['qualificationId']]
+  ];
+  for(const [left,right] of pairs){
+    const wanted=reportText(scope[right[0]]);
+    if(wanted && reportText(student[left[0]]) && reportText(student[left[0]])!==wanted) return false;
+  }
+  const names = [
+    ['collegeName','collegeName'],['programName','programName'],
+    ['intakeName','intakeName'],['qualificationName','qualificationName']
+  ];
+  for(const [a,b] of names){
+    const wanted=reportText(scope[b]).toLowerCase();
+    if(wanted && reportText(student[a]) && reportText(student[a]).toLowerCase()!==wanted) return false;
+  }
+  const mode=reportText(scope.studyMode).toUpperCase();
+  if(mode && student.studyMode && reportText(student.studyMode).toUpperCase()!==mode) return false;
+  const cat=reportText(scope.classCategory||scope.category||scope.className).toLowerCase();
+  if(cat && student.category && student.category.toLowerCase()!==cat) return false;
+  return true;
+}
+function reportStudentScopeLabel(student){
+  return [student.collegeName,student.qualificationName,student.programName,
+    student.intakeName,student.category,student.studyMode].filter(Boolean).join(' · ') || 'Academic details incomplete';
+}
+function reportFilteredStudents(){
+  return reportStudentRows().filter(s=>!s.registeredAt || inRange(s.registeredAt));
+}
+function reportAssessmentMap(){
+  const map={};
+  allAssessmentsCombined().forEach(a=>map[a.id]=a);
+  return map;
+}
+function reportCARecords(){
+  const students=reportStudentRows();
+  const assessmentMap=reportAssessmentMap();
+  const responses=allResponsesCombined();
+  const output=[];
+  reportEntries(S.academicYears).forEach(([yearId,yearData])=>{
+    const year=reportObj(yearData);
+    reportEntries(year.terms).forEach(([termId,termData])=>{
+      const term=reportObj(termData);
+      const scope=reportObj(term.scope||term);
+      const links=reportEntries(term.assessments).filter(([,link])=>
+        reportText(link?.role).toLowerCase()==='ca');
+      if(!links.length) return;
+      const components=links.map(([assessmentId,link])=>({
+        assessmentId, link:reportObj(link), assessment:assessmentMap[assessmentId]
+      })).filter(x=>x.assessment);
+      const matched=students.filter(student=>reportStudentMatchesScope(student,scope));
+      const completedResponses={};
+      components.forEach(component=>{
+        completedResponses[component.assessmentId]=responses.filter(r=>
+          String(r.assessmentId)===String(component.assessmentId) &&
+          ['ended','completed'].includes(reportText(r.status).toLowerCase()));
+      });
+      matched.forEach(student=>{
+        const scores=components.map(component=>{
+          const response=completedResponses[component.assessmentId]
+            .find(r=>String(r.userId)===String(student.id));
+          const maximum=num(component.assessment.totalMarks);
+          const contribution=num(component.link.caContribution);
+          const achieved=maximum>0 ? (num(response?.score)/maximum)*contribution : 0;
+          return {name:component.assessment.name||'Assessment',
+            type:component.link.caType||component.assessment.type||'',
+            courseCode:component.link.courseCode||'',
+            contribution, rawScore:num(response?.score), maximum,
+            weighted:achieved, submitted:!!response,
+            status:response?.status||'not submitted'};
+        });
+        output.push({
+          year:reportText(year.year||yearId), term:reportText(term.name||term.termName||termId),
+          termId, termData:term, scope, student,
+          components:scores, total:scores.reduce((sum,x)=>sum+x.weighted,0),
+          maximum:scores.reduce((sum,x)=>sum+x.contribution,0),
+          lecturerId:term.lecturerId||''
+        });
+      });
+    });
+  });
+  return output;
+}
+
+function reportYearAssessmentRows(){
+  const students=reportStudentRows();
+  const assessmentMap=reportAssessmentMap();
+  const responses=allResponsesCombined();
+  const out=[];
+  reportEntries(S.academicYears).forEach(([yearId,yearData])=>{
+    const year=reportObj(yearData);
+    reportEntries(year.terms).forEach(([termId,termData])=>{
+      const term=reportObj(termData),scope=reportObj(term.scope||term);
+      reportEntries(term.assessments).filter(([,link])=>reportText(link?.role).toLowerCase()==='year')
+        .forEach(([assessmentId,link])=>{
+          const assessment=assessmentMap[assessmentId];
+          if(!assessment)return;
+          const weight=num(link.yearWeight||link.academicYearWeight||assessment.academicYearWeight);
+          students.filter(student=>reportStudentMatchesScope(student,scope)).forEach(student=>{
+            const response=responses.find(r=>String(r.assessmentId)===String(assessmentId)&&String(r.userId)===String(student.id)&&['ended','completed'].includes(reportText(r.status).toLowerCase()));
+            const maximum=num(assessment.totalMarks);
+            const score=num(response?.score);
+            out.push({
+              year:reportText(year.year||yearId),term:reportText(term.name||term.termName||termId),
+              student,assessment,weight,score,maximum,
+              weighted:maximum>0?(score/maximum)*weight:0,
+              submitted:!!response
+            });
+          });
+        });
+    });
+  });
+  return out;
+}
+
+function reportFlattenAttendance(){
+  const records=[];
+  const pushRecord=(registerId,studentId,value,source)=>{
+    const v=reportObj(value);
+    if(!value || typeof value!=='object') return;
+    records.push({
+      id:reportText(v.id||v.submissionId||`${registerId}-${studentId}`),
+      registerId, studentId:reportText(v.uid||v.userId||v.studentId||studentId),
+      status:reportText(v.status||v.attendanceStatus||v.state||'submitted'),
+      timestamp:reportTime(v.timestamp||v.createdAt||v.submittedAt||v.checkedInAt||v.date),
+      method:reportText(v.method||v.source||v.checkInMethod||source),
+      latitude:v.latitude??v.lat??v.location?.latitude??v.location?.lat??null,
+      longitude:v.longitude??v.lng??v.location?.longitude??v.location?.lng??null,
+      ...v
+    });
+  };
+  reportEntries(S.attendanceSubmissions).forEach(([registerId,tree])=>{
+    reportEntries(tree).forEach(([studentId,value])=>pushRecord(registerId,studentId,value,'student attendance'));
+  });
+  reportEntries(S.registerAttendance).forEach(([registerId,tree])=>{
+    reportEntries(tree).forEach(([studentId,value])=>{
+      if(value && typeof value==='object') pushRecord(registerId,studentId,value,'lecturer register');
+    });
+  });
+  const seen=new Set();
+  return records.filter(r=>{
+    const key=[r.registerId,r.studentId,r.timestamp,r.status].join('|');
+    if(seen.has(key)) return false;
+    seen.add(key); return true;
+  });
+}
+function reportAttendanceRegisters(){
+  const out=[
+    ...reportRows(S.attendanceRegisters).map(r=>({...r,_kind:'class attendance'})),
+    ...reportRows(S.lecturerRegisters).map(r=>({...r,_kind:'lecturer register'})),
+    ...reportRows(S.registers).map(r=>({...r,_kind:'admin assessment register'}))
+  ];
+  return out;
+}
+function reportComments(){
+  const out=[];
+  reportEntries(S.comments).forEach(([videoId,tree])=>{
+    reportEntries(tree).forEach(([id,c])=>out.push({id,videoId,...reportObj(c)}));
+  });
+  return out;
+}
+function reportWatchRows(){
+  const out=[];
+  const walk=(node,path=[])=>{
+    if(!node||typeof node!=='object') return;
+    const looksLikeEvent=['videoId','userId','timestamp','watchedAt','duration','seconds'].some(k=>k in node);
+    if(looksLikeEvent){out.push({...node,_path:path.join('/')});return;}
+    Object.entries(node).forEach(([k,v])=>walk(v,[...path,k]));
+  };
+  walk(S.videoWatchLog);
+  return out;
+}
+function reportPromotionRows(){
+  return [...reportRows(S.promotions),...reportRows(S.promos)]
+    .filter((p,i,a)=>a.findIndex(x=>String(x.id)===String(p.id))===i);
+}
+function reportMessageRows(){
+  const out=[];
+  const walk=(tree,kind)=>{
+    const visit=(node,path=[])=>{
+      if(!node||typeof node!=='object')return;
+      if(('message' in node)||('text' in node)||('sender' in node && ('timestamp' in node||'createdAt' in node))){
+        out.push({id:path[path.length-1]||'',kind,path:path.join('/'),...node});return;
+      }
+      Object.entries(node).forEach(([k,v])=>visit(v,[...path,k]));
+    };
+    visit(tree);
+  };
+  walk(S.lecturerMessages,'lecturer support');
+  walk(S.studentLecturerMessages,'student to lecturer');
+  return out;
+}
+function reportKpiGrid(items){
+  return `<div class="kpi-grid">${items.map(x=>kpi(x[0],x[1],x[2],x[3])).join('')}</div>`;
+}
+function reportSimpleTable(headers,rows,empty='No records found for this selection.'){
+  if(!rows.length) return `<div class="empty"><i class="fas fa-inbox"></i><p>${esc(empty)}</p></div>`;
+  return `<div class="tbl-wrap"><table class="rpt"><thead><tr>${headers.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(row=>`<tr>${row.map(cell=>`<td>${cell==null?'—':cell}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+}
+function reportScopeFilterHTML(){
+  return `<div class="filters" style="margin-bottom:12px">
+    <input id="expandedReportSearch" type="search" placeholder="Search names, college, programme, intake, class…" />
+  </div>`;
+}
+function reportStudentTable(students){
+  return reportSimpleTable(
+    ['Student','Student ID','NRC','Gender','College','Qualification','Programme','Intake','Class','Study mode','Email','Phone','Status'],
+    students.map(s=>[
+      `<strong>${esc(s.fullName)}</strong>`,
+      esc(s.studentNo||'—'),esc(s.nrc||'—'),esc(s.gender||'—'),
+      esc(s.collegeName||'—'),esc(s.qualificationName||'—'),esc(s.programName||'—'),
+      esc(s.intakeName||'—'),esc(s.category||'—'),esc(s.studyMode||'—'),
+      esc(s.email||'—'),esc(s.phone||'—'),pill(S.bannedUsers[s.id]?'banned':(s.status||'active'))
+    ])
+  );
+}
+function reportScopeStats(students,key){
+  const counts={};
+  students.forEach(s=>{const v=reportText(s[key])||'Not recorded';counts[v]=(counts[v]||0)+1;});
+  return Object.entries(counts).map(([name,count])=>({name,count})).sort((a,b)=>b.count-a.count);
+}
+
+/* -----------------------------------------------------------------
+   REPORT: REGISTRATION AND ACADEMIC STRUCTURE
+----------------------------------------------------------------- */
+MODULES.registration = {
+  icon:'fa-id-card',
+  render(){
+    const students=reportFilteredStudents();
+    const colleges=reportCollegeRows();
+    const qualifications=reportQualificationRows();
+    const programs=reportAllPrograms();
+    const active=students.filter(s=>!S.bannedUsers[s.id]).length;
+    const banned=students.length-active;
+    const complete=students.filter(s=>s.collegeName&&s.qualificationName&&s.programName&&s.intakeName&&s.category).length;
+    const byCollege=reportScopeStats(students,'collegeName');
+    const byProgram=reportScopeStats(students,'programName');
+    const byQualification=reportScopeStats(students,'qualificationName');
+    const byIntake=reportScopeStats(students,'intakeName');
+    return `${hero('Registration & Academic Structure','A full view of registered student records, registration field completion, academic cohorts and the structure configured in Registration Setup.')}
+      ${reportKpiGrid([
+        ['fa-users',students.length,'Student accounts','#d4952a'],
+        ['fa-user-check',active,'Not banned','#10b981'],
+        ['fa-user-slash',banned,'Banned accounts','#ef4444'],
+        ['fa-clipboard-check',complete,'Core academic profile complete','#3b82f6'],
+        ['fa-building-columns',colleges.length,'Configured colleges','#8b5cf6'],
+        ['fa-graduation-cap',qualifications.length,'Configured qualifications','#3b82f6'],
+        ['fa-book-open',programs.length,'Configured programmes','#ff6b00'],
+        ['fa-calendar-alt',students.filter(s=>s.intakeName).length,'Students with intake','#10b981']
+      ])}
+      ${section('reg-colleges','fa-building','Students by College',byCollege.length,barList(byCollege,'count',{sub:x=>`${x.count} registered student(s)`}))}
+      ${section('reg-qualifications','fa-certificate','Students by Qualification',byQualification.length,barList(byQualification,'count'))}
+      ${section('reg-programmes','fa-book-open','Students by Programme',byProgram.length,barList(byProgram,'count'))}
+      ${section('reg-intakes','fa-calendar','Students by Intake',byIntake.length,barList(byIntake,'count'))}
+      ${section('reg-structure','fa-sitemap','Configured Colleges, Programmes & Intakes',colleges.length,
+        reportSimpleTable(['College','TVA / Centre code','Qualification / programme','Intakes','Class categories'],
+          colleges.flatMap(c=>c.programs.length?c.programs.map(p=>[
+            `<strong>${esc(c.label)}</strong>`,esc(c.code||'—'),
+            esc(p.name||p.title||'Unnamed programme'),
+            esc(c.intakes.map(x=>x.name||x.title).filter(Boolean).join(', ')||'—'),
+            esc((p.categories||[]).map(x=>x.letter||x.name||'').filter(Boolean).join(', ')||'—')
+          ]):[[`<strong>${esc(c.label)}</strong>`,esc(c.code||'—'),'No programmes configured',
+            esc(c.intakes.map(x=>x.name||x.title).filter(Boolean).join(', ')||'—'),'—']]))
+      )}
+      ${section('reg-students','fa-address-card','Student Registration Records',students.length,reportStudentTable(students),false)}
+      <div class="section" data-key="reg-field-config"><div class="section-head" onclick="window.__toggleOpen('reg-field-config')"><h3><i class="fas fa-sliders"></i> Registration Form Configuration</h3><span class="count">Student &amp; Lecturer</span><i class="fas fa-chevron-down chev"></i></div><div class="section-body"><div class="section-body-inner">
+      ${reportSimpleTable(['Form','Field','Enabled','Required','Type'],[
+        ...reportEntries(reportObj(reportRegistrationConfig().student?.fields)).map(([id,f])=>['Student',esc(f.label||id),f.enabled===false?'No':'Yes',f.required?'Yes':'No',esc(f.type||'—')]),
+        ...reportEntries(reportObj(reportRegistrationConfig().lecturer?.fields)).map(([id,f])=>['Lecturer',esc(f.label||id),f.enabled===false?'No':'Yes',f.required?'Yes':'No',esc(f.type||'—')])
+      ])}
+      </div></div></div>`;
+  }
+};
+
+/* -----------------------------------------------------------------
+   REPORT: ATTENDANCE AND CLASS REGISTERS
+----------------------------------------------------------------- */
+MODULES.attendance = {
+  icon:'fa-clipboard-user',
+  render(){
+    const regs=reportAttendanceRegisters();
+    const attendance=reportFlattenAttendance().filter(r=>!r.timestamp||inRange(r.timestamp));
+    const students=reportStudentRows();
+    const byUid={};students.forEach(s=>byUid[s.id]=s);
+    const present=attendance.filter(r=>/present|submitted|checked|attend|success/i.test(r.status)).length;
+    const unique=new Set(attendance.map(r=>r.studentId).filter(Boolean)).size;
+    const byRegister={};
+    attendance.forEach(r=>{
+      const key=r.registerId||'Unknown register';
+      byRegister[key]??={name:regs.find(x=>x.id===key)?.name||key,count:0,students:new Set()};
+      byRegister[key].count++;if(r.studentId)byRegister[key].students.add(r.studentId);
+    });
+    const registerStats=Object.values(byRegister).map(x=>({name:x.name,count:x.count,unique:x.students.size}));
+    const attendanceRows=attendance.map(r=>{
+      const s=byUid[r.studentId]||{};
+      return [esc(r.registerId||'—'),`<strong>${esc(s.fullName||r.studentId||'Unknown')}</strong>`,
+        esc(s.studentNo||'—'),esc(s.collegeName||'—'),esc(s.programName||'—'),
+        pill(r.status),esc(r.method||'—'),esc(fmtDate(r.timestamp))];
+    });
+    const registerRows=regs.map(r=>[
+      `<strong>${esc(r.name||'Unnamed register')}</strong>`,esc(r._kind),
+      esc(r.lectureName||r.lecture||r.lecturerName||'—'),
+      esc(r.collegeName||r.college||'—'),
+      String((r.members||[]).length||r.memberCount||0),
+      esc(fmtDate(reportTime(r.createdAt||r.timestamp)))
+    ]);
+    return `${hero('Attendance & Class Registers','Attendance activity from the student class-register workflow and lecturer register activity, including register ownership, check-in records and student participation.')}
+      ${reportKpiGrid([
+        ['fa-clipboard-list',regs.length,'Registers found','#d4952a'],
+        ['fa-list-check',attendance.length,'Attendance records in range','#3b82f6'],
+        ['fa-user-check',present,'Present / submitted records','#10b981'],
+        ['fa-users',unique,'Unique students recorded','#8b5cf6'],
+        ['fa-user-plus',regs.reduce((n,r)=>n+(r.members||[]).length,0),'Assessment-register memberships','#ff6b00']
+      ])}
+      ${section('att-registers','fa-clipboard-list','All Registers',regs.length,reportSimpleTable(['Register','Type','Lecturer','College','Members','Created'],registerRows))}
+      ${section('att-by-register','fa-chart-bar','Attendance by Register',registerStats.length,reportSimpleTable(['Register','Records','Unique students'],registerStats.map(x=>[esc(x.name),x.count,x.unique])))}
+      ${section('att-records','fa-list-check','Individual Attendance Records',attendance.length,reportSimpleTable(['Register ID','Student','Student ID','College','Programme','Status','Method','Date'],attendanceRows),false)}
+      ${section('att-notes','fa-note-sticky','Register & Class Notes',reportRows(S.registerNotes).length+reportRows(S.classNotes).length,
+        reportSimpleTable(['Source','Title','Created','Target'],[
+          ...reportRows(S.registerNotes).map(n=>['Register note',esc(n.title||n.name||'Note'),esc(fmtDate(reportTime(n.createdAt||n.timestamp))),esc(n.registerId||'—')]),
+          ...reportRows(S.classNotes).map(n=>['Class note',esc(n.title||n.name||'Note'),esc(fmtDate(reportTime(n.createdAt||n.timestamp))),esc(n.recipientType||n.targetType||'—')])
+        ]))}
+      <div class="info-banner" style="margin-top:10px"><i class="fas fa-circle-info"></i><span>Attendance records are read from <code>attendanceRegisters</code>, <code>attendanceSubmissions</code> and <code>registerAttendance</code>. The report does not infer an attendance record when a student has no saved submission.</span></div>`;
+  }
+};
+
+/* -----------------------------------------------------------------
+   REPORT: CONTINUOUS ASSESSMENT
+----------------------------------------------------------------- */
+MODULES.continuousAssessment = {
+  icon:'fa-chart-column',
+  render(){
+    const records=reportCARecords();
+    const yearAssessments=reportYearAssessmentRows();
+    const inScope=records.filter(r=>!r.student.registeredAt||inRange(r.student.registeredAt));
+    const yearInScope=yearAssessments.filter(r=>!r.student.registeredAt||inRange(r.student.registeredAt));
+    const submitted=inScope.reduce((n,r)=>n+r.components.filter(c=>c.submitted).length,0);
+    const possible=inScope.reduce((n,r)=>n+r.components.length,0);
+    const mean=inScope.length?Math.round(inScope.reduce((n,r)=>n+(r.maximum?100*r.total/r.maximum:0),0)/inScope.length):0;
+    const terms={};
+    inScope.forEach(r=>{
+      const key=`${r.year} · ${r.term}`;
+      terms[key]??={name:key,students:new Set(),scores:[],assessments:0};
+      terms[key].students.add(r.student.id);
+      terms[key].scores.push(r.maximum?100*r.total/r.maximum:0);
+      terms[key].assessments+=r.components.length;
+    });
+    const termRows=Object.values(terms).map(t=>[
+      esc(t.name),t.students.size,t.assessments,
+      t.scores.length?Math.round(t.scores.reduce((a,b)=>a+b,0)/t.scores.length)+'%':'—'
+    ]);
+    const caRows=inScope.map(r=>[
+      esc(r.year),esc(r.term),`<strong>${esc(r.student.fullName)}</strong>`,
+      esc(r.student.studentNo||'—'),esc(r.student.nrc||'—'),
+      esc(r.student.collegeName||r.scope.collegeName||'—'),
+      esc(r.student.programName||r.scope.programName||'—'),
+      esc(r.student.intakeName||r.scope.intakeName||'—'),
+      esc(r.student.category||r.scope.classCategory||'—'),
+      ...r.components.map(c=>`${c.submitted?c.rawScore:'—'} / ${c.maximum}`),
+      `<strong>${r.total.toFixed(2)} / ${r.maximum.toFixed(2)}</strong>`
+    ]);
+    const componentHeaders=inScope[0]?.components.map(c=>c.name)||[];
+    return `${hero('Continuous Assessment & Annual Academic Results','Term CA reporting from Academic Years → Terms → CA-linked assessments. Scores are weighted using each configured CA contribution and matched against the configured student academic scope.')}
+      ${reportKpiGrid([
+        ['fa-calendar-alt',Object.keys(terms).length,'Terms with CA','#d4952a'],
+        ['fa-user-graduate',new Set(inScope.map(r=>r.student.id)).size,'Student-term records','#3b82f6'],
+        ['fa-file-circle-check',submitted,'Submitted CA components','#10b981'],
+        ['fa-list-check',possible,'Configured CA components','#8b5cf6'],
+        ['fa-chart-line',mean+'%','Average weighted CA percentage','#ff6b00'],
+        ['fa-award',yearInScope.length,'Year-weighted student results','#8b5cf6'],
+        ['fa-star',yearInScope.reduce((n,r)=>n+r.weighted,0).toFixed(2),'Weighted year points earned','#10b981']
+      ])}
+      ${section('ca-terms','fa-calendar','Term CA Summary',termRows.length,reportSimpleTable(['Academic year / term','Students','CA components','Average'],termRows))}
+      ${section('ca-details','fa-table','Student CA Detail & Weighted Scores',caRows.length,
+        reportSimpleTable(['Year','Term','Student','Student ID','NRC','College','Programme','Intake','Class',...componentHeaders,'Weighted CA total'],caRows),false)}
+      ${section('ca-year-assessments','fa-award','Weighted Year Assessments',yearInScope.length,
+        reportSimpleTable(['Academic year','Term','Student','Assessment','Score','Maximum','Year weight','Weighted points','Submission'],
+          yearInScope.map(r=>[
+            esc(r.year),esc(r.term),esc(r.student.fullName),esc(r.assessment.name||'Assessment'),
+            r.submitted?r.score:'—',r.maximum,r.weight,r.weighted.toFixed(2),pill(r.submitted?'submitted':'not submitted')
+          ])),false)}
+      ${section('ca-year-structure','fa-layer-group','Academic Year & Term Setup',reportRows(S.academicYears).length,
+        reportSimpleTable(['Academic year','Terms','Term names'],reportRows(S.academicYears).map(y=>[
+          esc(y.year||y.id),reportEntries(y.terms).length,
+          esc(reportEntries(y.terms).map(([id,t])=>t.name||t.termName||id).join(', ')||'—')
+        ])))}
+      <div class="info-banner" style="margin-top:10px"><i class="fas fa-circle-info"></i><span>Only assessments linked to a term with <code>role: "ca"</code> are included here. Missing responses remain visible as not submitted; no marks are invented. The existing annual weighted assessment workflow is separate from term CA.</span></div>`;
+  }
+};
+
+/* -----------------------------------------------------------------
+   REPORT: LEARNING AND ENGAGEMENT
+----------------------------------------------------------------- */
+MODULES.engagement = {
+  icon:'fa-play-circle',
+  render(){
+    const videos=reportRows(S.videos);
+    const docs=reportRows(S.docs);
+    const comments=reportComments();
+    const watch=reportWatchRows().filter(w=>!reportTime(w.timestamp||w.watchedAt||w.createdAt)||inRange(reportTime(w.timestamp||w.watchedAt||w.createdAt)));
+    const uniqueViewers=new Set(watch.map(w=>w.userId||w.uid).filter(Boolean)).size;
+    const videoComments={};
+    comments.forEach(c=>videoComments[c.videoId]=(videoComments[c.videoId]||0)+1);
+    const topVideos=videos.map(v=>({name:v.title||v.name||'Untitled video',count:videoComments[v.id]||0}))
+      .sort((a,b)=>b.count-a.count).slice(0,15);
+    const commentRows=comments.filter(c=>!reportTime(c.timestamp||c.createdAt)||inRange(reportTime(c.timestamp||c.createdAt)))
+      .map(c=>[
+        esc(videos.find(v=>v.id===c.videoId)?.title||c.videoId),
+        esc(c.userName||c.name||c.displayName||c.userId||'Unknown'),
+        esc(c.text||c.comment||c.message||''),
+        esc(fmtDate(reportTime(c.timestamp||c.createdAt)))
+      ]);
+    return `${hero('Learning Content & Student Engagement','Inventory and engagement signals for video lessons, documents, student comments and available watch-log events.')}
+      ${reportKpiGrid([
+        ['fa-video',videos.length,'Video lessons','#d4952a'],
+        ['fa-file-lines',docs.length,'Learning documents','#3b82f6'],
+        ['fa-comments',comments.length,'Video comments','#8b5cf6'],
+        ['fa-eye',watch.length,'Watch-log events in range','#10b981'],
+        ['fa-users',uniqueViewers,'Unique watch-log users','#ff6b00']
+      ])}
+      ${section('eng-videos','fa-video','Videos & Comment Activity',videos.length,
+        reportSimpleTable(['Video','Course / topic','Comments','Status'],videos.map(v=>[
+          `<strong>${esc(v.title||v.name||'Untitled')}</strong>`,
+          esc(v.courseName||v.courseId||v.subfolderId||'—'),
+          videoComments[v.id]||0,pill(v.status||'published')
+        ])))}
+      ${section('eng-top','fa-fire','Most Discussed Videos',topVideos.length,barList(topVideos,'count'))}
+      ${section('eng-docs','fa-file-lines','Learning Documents',docs.length,
+        reportSimpleTable(['Document','Course / topic','Type','Created'],docs.map(d=>[
+          esc(d.title||d.name||'Untitled document'),esc(d.courseName||d.courseId||d.subfolderId||'—'),
+          esc(d.type||d.fileType||'—'),esc(fmtDate(reportTime(d.createdAt||d.timestamp)))
+        ])))}
+      ${section('eng-comments','fa-comments','Student Video Comments',commentRows.length,
+        reportSimpleTable(['Video','User','Comment','Date'],commentRows),false)}
+      ${section('eng-watch','fa-clock','Video Watch Log Events',watch.length,
+        reportSimpleTable(['Student / user','Video','Duration','Date'],watch.map(w=>[
+          esc(w.userName||w.userId||w.uid||'Unknown'),
+          esc(w.videoTitle||w.videoName||w.videoId||'—'),
+          esc(w.duration||w.seconds||w.watchDuration||'—'),
+          esc(fmtDate(reportTime(w.timestamp||w.watchedAt||w.createdAt)))
+        ])),false)}
+      <div class="info-banner" style="margin-top:10px"><i class="fas fa-circle-info"></i><span>Comment totals are read from <code>comments/{videoId}</code>. Watch activity is included only when the deployed system has records under the lecturer dashboard's <code>videoWatchLog</code> path.</span></div>`;
+  }
+};
+
+/* -----------------------------------------------------------------
+   REPORT: PROMOTIONS AND COMMUNICATIONS
+----------------------------------------------------------------- */
+MODULES.communications = {
+  icon:'fa-bullhorn',
+  render(){
+    const promos=reportPromotionRows();
+    const notices=reportRows(S.inAppNotifications);
+    const generalNotices=reportRows(S.notifications);
+    const messages=reportMessageRows();
+    const notes=reportRows(S.classNotes);
+    const active=promos.filter(p=>String(p.status||'').toLowerCase()==='active').length;
+    const used=promos.reduce((n,p)=>n+Object.keys(reportObj(p.usedBy)).length,0);
+    const msgInRange=messages.filter(m=>!reportTime(m.timestamp||m.createdAt)||inRange(reportTime(m.timestamp||m.createdAt)));
+    const promoRows=promos.map(p=>[
+      `<strong>${esc(p.title||p.name||p.code||'Promotion')}</strong>`,
+      esc(p.type||p.targetType||p.itemType||'—'),
+      esc(p.targetName||p.itemName||p.courseName||p.programName||p.topicName||'—'),
+      esc(p.code||'—'),pill(p.status||'unknown'),
+      esc(fmtDate(reportTime(p.startDate||p.createdAt||p.timestamp))),
+      esc(fmtDate(reportTime(p.endDate||p.expiryDate)))
+    ]);
+    return `${hero('Promotions, Announcements & Communications','Track promotional offers, in-app announcements, lecturer conversations, student-to-lecturer messages and class-note distribution.')}
+      ${reportKpiGrid([
+        ['fa-tags',promos.length,'Promotions / offers','#d4952a'],
+        ['fa-bolt',active,'Active promotions','#10b981'],
+        ['fa-users',used,'Promotion usage entries','#3b82f6'],
+        ['fa-bell',notices.length+generalNotices.length,'Notification records','#8b5cf6'],
+        ['fa-comments',msgInRange.length,'Messages in range','#ff6b00'],
+        ['fa-note-sticky',notes.length,'Class notes','#3b82f6']
+      ])}
+      ${section('com-promos','fa-tags','Promotion Inventory',promos.length,
+        reportSimpleTable(['Promotion','Target type','Target item','Code','Status','Starts / created','Ends'],promoRows))}
+      ${section('com-notices','fa-bell','In-app Notifications',notices.length+generalNotices.length,
+        reportSimpleTable(['Source','Title / message','Audience','Date'],[
+          ...notices.map(n=>['In-app',esc(n.title||n.message||n.text||'Notification'),esc(n.recipientType||n.targetType||'—'),esc(fmtDate(reportTime(n.timestamp||n.createdAt)))]),
+          ...generalNotices.map(n=>['Admin notification',esc(n.title||n.message||n.text||'Notification'),esc(n.target||n.audience||'—'),esc(fmtDate(reportTime(n.timestamp||n.createdAt)))])
+        ]))}
+      ${section('com-messages','fa-comments','Lecturer & Student Conversations',msgInRange.length,
+        reportSimpleTable(['Conversation type','Sender','Message','Date','Path'],msgInRange.map(m=>[
+          esc(m.kind),esc(m.senderName||m.sender||m.userName||'Unknown'),
+          esc(m.message||m.text||''),esc(fmtDate(reportTime(m.timestamp||m.createdAt))),esc(m.path)
+        ]), 'No messages were found in this date range.'))}
+      ${section('com-classnotes','fa-note-sticky','Class Notes & Learning Announcements',notes.length,
+        reportSimpleTable(['Title','Recipient type','Created','Attachments'],notes.map(n=>[
+          esc(n.title||n.name||'Class note'),esc(n.recipientType||n.targetType||'—'),
+          esc(fmtDate(reportTime(n.createdAt||n.timestamp))),
+          (Array.isArray(n.attachments)?n.attachments.length:0)
+        ])))}`;
+  }
+};
+
+/* -----------------------------------------------------------------
+   REPORT: CONTENT AND LECTURER OPERATIONS
+----------------------------------------------------------------- */
+MODULES.contentLibrary = {
+  icon:'fa-layer-group',
+  render(){
+    const courses=reportRows(S.courses);
+    const subs=reportRows(S.subfolders);
+    const programs=reportAllPrograms();
+    const videos=reportRows(S.videos);
+    const docs=reportRows(S.docs);
+    const lecturers=reportRows(S.lecturerData);
+    const pending=reportRows(S.pendingLecturerContent);
+    const folders=reportRows(S.assessmentFolders);
+    const lecturerFolders=reportRows(S.lecturerAssessmentFolders);
+    const paperDrafts=reportRows(S.paperDrafts).length+reportRows(S.lecturerPaperDrafts).length;
+    const byLecturer={};
+    [...courses,...subs].forEach(item=>{
+      const owner=item.lecturerId||S.courses[item.courseId]?.lecturerId||'Admin / unassigned';
+      byLecturer[owner]??={name:reportText(S.lecturerData[owner]?.name||S.lecturerData[owner]?.email)||owner,count:0};
+      byLecturer[owner].count++;
+    });
+    const contentRows=[
+      ...courses.map(c=>['Course',esc(c.name||'Untitled'),esc(c.lecturerId||'Admin'),num(c.price)>0?money(c.price):'Free',pill(c.status||'available')]),
+      ...subs.map(s=>['Topic / subfolder',esc(s.name||'Untitled'),esc(s.lecturerId||S.courses[s.courseId]?.lecturerId||'Admin'),num(s.price)>0?money(s.price):'Free',pill(s.status||'available')])
+    ];
+    return `${hero('Content Library & Lecturer Operations','A consolidated inventory of programmes, courses, topics, videos, documents, lecturer ownership, assessment folders and content awaiting review.')}
+      ${reportKpiGrid([
+        ['fa-graduation-cap',programs.length,'Programmes configured','#d4952a'],
+        ['fa-book-open',courses.length,'Courses','#3b82f6'],
+        ['fa-folder-open',subs.length,'Topics / subfolders','#8b5cf6'],
+        ['fa-video',videos.length,'Videos','#10b981'],
+        ['fa-file-lines',docs.length,'Documents','#ff6b00'],
+        ['fa-chalkboard-teacher',lecturers.length,'Lecturer profiles','#3b82f6'],
+        ['fa-hourglass-half',pending.length,'Pending lecturer content','#f59e0b'],
+        ['fa-file-pen',paperDrafts,'Question-paper drafts','#8b5cf6']
+      ])}
+      ${section('lib-programmes','fa-graduation-cap','Programmes',programs.length,
+        reportSimpleTable(['Programme','College','Code','Qualification','Class categories','Years'],programs.map(p=>[
+          esc(p.name||p.title||'Programme'),esc(p.collegeName||'—'),esc(p.code||p.programCode||'—'),
+          esc(p.qualificationName||p.level||'—'),
+          esc((p.categories||[]).map(x=>x.letter||x.name||'').filter(Boolean).join(', ')||'—'),
+          esc(p.years||'—')
+        ])))}
+      ${section('lib-content','fa-book','Course & Topic Inventory',contentRows.length,
+        reportSimpleTable(['Type','Name','Lecturer owner','Price','Status'],contentRows))}
+      ${section('lib-owners','fa-user-tie','Content by Lecturer',Object.keys(byLecturer).length,
+        barList(Object.values(byLecturer),'count',{sub:x=>`${x.count} courses / topics`}))}
+      ${section('lib-pending','fa-hourglass-half','Pending Lecturer Content',pending.length,
+        reportSimpleTable(['Content','Type','Lecturer','Status','Submitted'],pending.map(p=>[
+          esc(p.name||p.title||'Pending content'),esc(p.type||p.contentType||'—'),
+          esc(p.lecturerName||p.lecturerId||'—'),pill(p.status||'pending'),
+          esc(fmtDate(reportTime(p.createdAt||p.submittedAt||p.timestamp)))
+        ])))}
+      ${section('lib-assessment-folders','fa-folder-tree','Assessment Folders',folders.length+lecturerFolders.length,
+        reportSimpleTable(['Source','Folder','Owner / college','Assessments'],[
+          ...folders.map(f=>['Admin',esc(f.name||f.title||'Folder'),esc(f.collegeName||'Admin'),reportRows(f.assessments).length]),
+          ...lecturerFolders.map(f=>['Lecturer',esc(f.name||f.title||'Folder'),esc(f.lecturerName||f.lecturerId||'Lecturer'),reportRows(f.assessments).length])
+        ]))}
+      ${section('lib-assessments','fa-clipboard-check','Assessment Inventory',allAssessmentsCombined().length,
+        reportSimpleTable(['Assessment','Type','Source','Status','Maximum marks','Created'],allAssessmentsCombined().map(a=>[
+          esc(a.name||'Assessment'),esc(a.type||'—'),esc(a._source),
+          pill(a.status||'draft'),num(a.totalMarks),esc(fmtDate(reportTime(a.createdAt||a.timestamp)))
+        ])))}`;
+  }
+};
+
+/* -----------------------------------------------------------------
+   Expanded Excel sheets for the additional report destinations.
+   The existing Excel workbook and its original sheets are retained.
+----------------------------------------------------------------- */
+function appendExpandedExcelSheets(wb, addSheet){
+  const students=reportStudentRows();
+  const attendance=reportFlattenAttendance();
+  const ca=reportCARecords();
+  const yearCA=reportYearAssessmentRows();
+  const comments=reportComments();
+  const promos=reportPromotionRows();
+  const messages=reportMessageRows();
+  const programs=reportAllPrograms();
+
+  if(STATE.module==='registration'){
+    addSheet('Registration Detail',[
+      ['Name','Student ID','NRC','Gender','College','Qualification','Programme','Intake','Class','Study Mode','Email','Phone','Status'],
+      ...students.map(s=>[s.fullName,s.studentNo,s.nrc,s.gender,s.collegeName,s.qualificationName,s.programName,s.intakeName,s.category,s.studyMode,s.email,s.phone,S.bannedUsers[s.id]?'banned':s.status||'active'])
+    ]);
+    addSheet('Registration Structure',[
+      ['College','Centre code','Programme','Qualification','Intakes','Class categories'],
+      ...reportCollegeRows().flatMap(c=>c.programs.map(p=>[c.label,c.code,p.name||p.title,p.qualificationName,(c.intakes||[]).map(i=>i.name||i.title).join(', '),(p.categories||[]).map(x=>x.letter).join(', ')]))
+    ]);
+  } else if(STATE.module==='attendance'){
+    const studentMap={};students.forEach(s=>studentMap[s.id]=s);
+    addSheet('Attendance Records',[
+      ['Register','Student','Student ID','College','Programme','Status','Method','Timestamp'],
+      ...attendance.map(a=>{const s=studentMap[a.studentId]||{};return [a.registerId,s.fullName||a.studentId,s.studentNo,s.collegeName,s.programName,a.status,a.method,fmtDate(a.timestamp)];})
+    ]);
+  } else if(STATE.module==='continuousAssessment'){
+    addSheet('CA Student Results',[
+      ['Academic year','Term','Student','Student ID','NRC','College','Programme','Intake','Class','Assessment scores','Weighted CA','Maximum'],
+      ...ca.map(r=>[r.year,r.term,r.student.fullName,r.student.studentNo,r.student.nrc,r.student.collegeName,r.student.programName,r.student.intakeName,r.student.category,r.components.map(c=>`${c.name}: ${c.submitted?c.rawScore:'Not submitted'}/${c.maximum}`).join(' | '),r.total,r.maximum])
+    ]);
+    addSheet('Weighted Year Results',[
+      ['Academic year','Term','Student','Assessment','Raw score','Maximum marks','Year weight','Weighted points','Submission'],
+      ...yearCA.map(r=>[r.year,r.term,r.student.fullName,r.assessment.name,r.submitted?r.score:'Not submitted',r.maximum,r.weight,r.weighted,r.submitted?'Submitted':'Not submitted'])
+    ]);
+  } else if(STATE.module==='engagement'){
+    addSheet('Video Comments',[
+      ['Video ID','User','Comment','Timestamp'],
+      ...comments.map(c=>[c.videoId,c.userName||c.name||c.userId,c.text||c.comment||c.message,fmtDate(reportTime(c.timestamp||c.createdAt))])
+    ]);
+  } else if(STATE.module==='communications'){
+    addSheet('Promotions',[
+      ['Title','Type','Target','Code','Status','Start','End'],
+      ...promos.map(p=>[p.title||p.name,p.type||p.targetType,p.targetName||p.itemName||p.courseName||p.programName,p.code,p.status,fmtDate(reportTime(p.startDate||p.createdAt)),fmtDate(reportTime(p.endDate||p.expiryDate))])
+    ]);
+    addSheet('Messages',[
+      ['Type','Sender','Message','Path','Timestamp'],
+      ...messages.map(m=>[m.kind,m.senderName||m.sender,m.message||m.text,m.path,fmtDate(reportTime(m.timestamp||m.createdAt))])
+    ]);
+  } else if(STATE.module==='contentLibrary'){
+    addSheet('Programme Inventory',[
+      ['Programme','College','Code','Qualification','Years'],
+      ...programs.map(p=>[p.name||p.title,p.collegeName,p.code||p.programCode,p.qualificationName||p.level,p.years])
+    ]);
+    addSheet('Content Inventory',[
+      ['Type','Name','Owner','Price','Status'],
+      ...reportRows(S.courses).map(c=>['Course',c.name,c.lecturerId,num(c.price),c.status]),
+      ...reportRows(S.subfolders).map(s=>['Topic',s.name,s.lecturerId||S.courses[s.courseId]?.lecturerId,num(s.price),s.status])
+    ]);
+  }
+}
+
+/* =================================================================
+   END OF UTOM EXPANDED REPORTING LAYER
+================================================================= */
+
+
 /* =================================================================
    RENDER
 ================================================================= */
@@ -2889,7 +3671,13 @@ function render(){
     registerPerformance:'Register Performance',
     bestSellers:'Best Sellers', enrollments:'Enrollments',
     contentSales:'Courses & Subfolders', lectureDash:'Lecture Dashboard',
-    express:'Express Shopping', students:'All Students', lecturers:'Lecturers'
+    express:'Express Shopping', students:'All Students', lecturers:'Lecturers',
+    registration:'Registration & Academic Structure',
+    attendance:'Attendance & Class Registers',
+    continuousAssessment:'Continuous Assessment',
+    engagement:'Learning & Engagement',
+    communications:'Promotions & Communications',
+    contentLibrary:'Content & Lecturer Operations'
   };
   document.getElementById('headerTitle').innerHTML =
     `${names[STATE.module]} <small>Reports Studio</small>`;
@@ -3323,6 +4111,8 @@ function downloadExcel(){
       ])
     ]);
   }
+
+  appendExpandedExcelSheets(wb, addSheet);
 
   XLSX.writeFile(wb, `UTOM-${STATE.module}-${new Date().toISOString().slice(0,10)}.xlsx`);
   toast('Excel downloaded','success');
