@@ -10937,7 +10937,7 @@ body.dark-mode #homePage .home-sticky-header{
     <section class="all-programs-page-hero">
         <span class="home-eyebrow"><i class="fas fa-graduation-cap"></i> UTOM PROGRAMME LIBRARY</span>
         <h1>Choose your learning path</h1>
-        <p>Browse the programmes available to your qualification. Switch between free and paid options below.</p>
+        <p>Browse all programmes available on UTOM, regardless of your qualification. Switch between free and paid options below.</p>
         <div class="all-programs-page-stats">
             <span><strong id="totalProgramCount">0</strong><small>Available programmes</small></span>
         </div>
@@ -15496,6 +15496,12 @@ async function loadVideos() {
     return new Promise((resolve) => {
         onValue(ref(db, 'videos'), (snap) => {
             allVideos = snap.val() ? Object.entries(snap.val()).map(([id, v]) => ({ id, ...v })) : [];
+            // Shared real-time comments: each signed-in student reads the same video thread.
+            allVideos.forEach(video => {
+                if (video.commentsEnabled !== false && !commentListeners.has(String(video.id))) {
+                    subscribeToComments(String(video.id));
+                }
+            });
             if (selectedCourse) renderCourseDetail(selectedCourse);
             renderWatchedVideos();
             renderOfflinePage();
@@ -16182,20 +16188,25 @@ async function getStudentQualificationContext(forceRefresh = false) {
     return studentQualificationContextCache;
 }
 
+/*
+ * PROGRAMME VISIBILITY
+ * Every authenticated student can browse the complete programme catalogue.
+ * Qualification details are still loaded for the student's profile and other
+ * portal features, but they are deliberately NOT used to hide programmes.
+ * Payment, enrolment and course-access checks remain in their existing flows.
+ *
+ * IMPORTANT BEHAVIOUR:
+ * 1. Do not compare the student's qualification with a programme qualification.
+ * 2. Do not require a qualification ID or qualification name to show programmes.
+ * 3. Keep every programme returned by the existing Firebase catalogue listener.
+ * 4. Leave free-versus-paid filtering to the existing programme-library toggle.
+ * 5. Leave purchase and enrolment validation to the existing access functions.
+ * 6. This visibility change applies to the programme catalogue only.
+ * 7. It does not grant paid access or bypass any payment approval.
+ * 8. Existing programme cards and programme/course navigation are retained.
+ */
 function filterProgramsForStudent(programs) {
-    const context = studentQualificationContextCache || {};
-    const qid = String(context.qualificationId || '').trim();
-    const qname = String(context.qualificationName || '').trim().toLowerCase();
-    if (!qid && !qname) return [];
-    return (programs || []).filter(program => {
-        const programQid = String(program.qualificationId || program.qualification || '').trim();
-        const programQname = String(program.qualificationName || program.qualificationTitle || '').trim().toLowerCase();
-        if (qid && programQid && programQid === qid) return true;
-        if (qname && programQname && programQname === qname) return true;
-        // If the catalogue stores only the qualification's display name in
-        // its qualification field, compare that value without exposing other levels.
-        return !!(qname && programQid && programQid.toLowerCase() === qname);
-    });
+    return Array.isArray(programs) ? programs.slice() : [];
 }
 
 let currentProgramFilter = 'free';       // 'free' | 'paid'
@@ -16235,7 +16246,7 @@ async function renderStudentHome() {
 // ===== UTOM HOME FEATURE CAROUSEL — 15 separate learning-guide cards =====
 const utomFeatureCards = [
     {icon:'fa-graduation-cap',title:'Welcome to UTOM',text:'Your learning space brings programmes, courses and study resources together in one convenient student portal.',tip:'Start from your Home dashboard.',colors:['#263a67','#4267a8']},
-    {icon:'fa-compass',title:'Find your programme',text:'Open All Programs to browse the learning paths available to your qualification and choose the programme that matches your goals.',tip:'Tap the large All Programs button.',colors:['#4b367c','#7956b5']},
+    {icon:'fa-compass',title:'Find your programme',text:'Open All Programs to browse every learning path available on UTOM, regardless of your qualification, and explore the options that interest you.',tip:'Tap the large All Programs button.',colors:['#4b367c','#7956b5']},
     {icon:'fa-book-open',title:'Explore courses',text:'Each programme contains courses. Open a programme to see its course list, descriptions, lecturers and access status.',tip:'Choose a programme to view its courses.',colors:['#075b61','#168b8a']},
     {icon:'fa-folder-open',title:'Learn by topic',text:'Courses are organised into topics. Open an available topic to find its learning materials, videos and documents.',tip:'Topics keep learning organised.',colors:['#245b42','#42966c']},
     {icon:'fa-play-circle',title:'Watch lesson videos',text:'Use the video lessons inside topics to follow explanations and study course content at your own pace.',tip:'Open a topic and select a lesson.',colors:['#873b29','#c65f39']},
@@ -16381,7 +16392,7 @@ function renderFilteredPrograms(programs) {
         container.innerHTML = `
             <div style="text-align:center;padding:36px 16px;color:var(--text-secondary);font-size:0.85rem;">
                 <i class="fas fa-${isFree ? 'gift' : 'crown'}" style="font-size:2.2rem;opacity:0.25;display:block;margin-bottom:10px;color:var(--gold);"></i>
-                ${studentQualificationContextCache?.qualificationName ? `No ${isFree ? 'free' : 'paid'} programs are available under ${escapeHtml(studentQualificationContextCache.qualificationName)} yet.` : 'Your qualification is not linked to your student profile. Please contact the administrator to update your registration details.'}
+                No ${isFree ? 'free' : 'paid'} programmes are currently available.
             </div>`;
         return;
     }
@@ -17242,6 +17253,7 @@ function renderCourseDetail(course) {
     attachVideoEvents();
     attachDocEvents();
     attachCommentListenersToVisibleVideos();
+    setupCommentToggle();
 }
 
 function isDownloadableVideo(video) {
@@ -17357,10 +17369,8 @@ function renderCommentsList(videoId) {
 }
 
 function subscribeToComments(videoId) {
-    if (commentListeners.has(videoId)) {
-        commentListeners.get(videoId)();
-        commentListeners.delete(videoId);
-    }
+    // Keep one live listener per video so every signed-in viewer receives updates.
+    if (commentListeners.has(videoId)) return;
     const commentsRef = ref(db, `comments/${videoId}`);
     const unsubscribe = onValue(commentsRef, (snap) => {
         try {
@@ -17483,52 +17493,90 @@ function attachCommentListenersToVisibleVideos() {
 }
 
 function setupCommentToggle() {
+    // Event delegation is important because video cards are rebuilt dynamically.
+    // Attach once to the document so comment submission works on every video page.
     attachCommentListenersToVisibleVideos();
-    document.querySelectorAll('.comment-submit-btn').forEach(btn => {
-        if (btn.dataset.listenerAttached === 'true') return;
-        btn.dataset.listenerAttached = 'true';
-        btn.addEventListener('click', async (e) => {
-            e.stopPropagation();
-            const videoId = btn.dataset.videoId;
-            const input = document.querySelector(
-                `.comment-input[data-video-id="${videoId}"]`);
-            if (!input) return;
-            const text = input.value.trim();
-            if (!text) return;
-            const video = allVideos.find(v => v.id === videoId);
-            if (!video) return;
-            if (video.commentsEnabled === false) {
-                addNotification('warning', 'Comments are disabled by admin.');
-                return;
-            }
-            try {
-                const commentRef = push(ref(db, `comments/${videoId}`));
-                await set(commentRef, {
-                    text: text,
-                    userId: currentUser.uid,
-                    userEmail: currentUser.email,
-                    userName: `${userData.firstName} ${userData.lastName}`.trim() ||
-                        currentUser.email?.split('@')[0] || 'User',
-                    timestamp: Date.now(),
-                    edited: false
-                });
-                input.value = '';
-                addNotification('success', 'Comment posted!');
-            } catch (err) {
-                addNotification('danger', 'Failed to post comment: ' + err.message);
-            }
-        });
+
+    if (window.__utomVideoCommentHandlersAttached) return;
+    window.__utomVideoCommentHandlersAttached = true;
+
+    document.addEventListener('click', async (e) => {
+        const btn = e.target.closest('.comment-submit-btn');
+        if (!btn) return;
+        e.preventDefault();
+        e.stopPropagation();
+
+        const videoId = btn.dataset.videoId;
+        const input = Array.from(document.querySelectorAll('.comment-input'))
+            .find(el => String(el.dataset.videoId) === String(videoId));
+        if (!input) {
+            addNotification('danger', 'Comment box could not be found. Please reopen the comments.');
+            return;
+        }
+
+        const commentText = input.value.trim();
+        if (!commentText) {
+            addNotification('warning', 'Please write a comment first.');
+            input.focus();
+            return;
+        }
+        if (!currentUser || !currentUser.uid) {
+            addNotification('warning', 'Please sign in again before commenting.');
+            return;
+        }
+
+        const video = allVideos.find(v => String(v.id) === String(videoId));
+        if (!video) {
+            addNotification('danger', 'This video could not be found. Refresh and try again.');
+            return;
+        }
+        if (video.commentsEnabled === false) {
+            addNotification('warning', 'Comments are disabled by admin.');
+            return;
+        }
+
+        const originalHtml = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Posting...';
+        try {
+            const displayName = [userData?.firstName, userData?.lastName]
+                .filter(Boolean).join(' ').trim()
+                || userData?.name
+                || currentUser.displayName
+                || currentUser.email?.split('@')[0]
+                || 'User';
+
+            const commentRef = push(ref(db, `comments/${videoId}`));
+            await set(commentRef, {
+                text: commentText,
+                userId: currentUser.uid,
+                userEmail: currentUser.email || '',
+                userName: displayName,
+                timestamp: Date.now(),
+                edited: false
+            });
+
+            input.value = '';
+            addNotification('success', 'Comment posted!');
+            // The onValue listener refreshes all viewers; update this view immediately too.
+            if (!commentListeners.has(videoId)) subscribeToComments(videoId);
+        } catch (err) {
+            console.error('Video comment submission failed:', err);
+            addNotification('danger', 'Could not post comment. Check your connection or Firebase comment permissions.');
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = originalHtml;
+        }
     });
-    document.querySelectorAll('.comment-input').forEach(input => {
-        if (input.dataset.listenerAttached === 'true') return;
-        input.dataset.listenerAttached = 'true';
-        input.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter') {
-                const btn = document.querySelector(
-                    `.comment-submit-btn[data-video-id="${input.dataset.videoId}"]`);
-                if (btn) btn.click();
-            }
-        });
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' || e.shiftKey) return;
+        const input = e.target.closest('.comment-input');
+        if (!input) return;
+        e.preventDefault();
+        const btn = Array.from(document.querySelectorAll('.comment-submit-btn'))
+            .find(el => String(el.dataset.videoId) === String(input.dataset.videoId));
+        if (btn) btn.click();
     });
 }
 
