@@ -30904,6 +30904,113 @@ body.dark-mode .tx-relative-time{color:#ffd18a!important}
 })();
 </script>
 
+
+<style id="utom-admin-workspace-centered-final">
+/* Keep the administrator identity as the first, centered line on every page/form. */
+.utom-mr-mooya-marker{
+  display:block!important;
+  width:100%!important;
+  max-width:100%!important;
+  flex:0 0 100%!important;
+  grid-column:1/-1!important;
+  align-self:stretch!important;
+  order:-999!important;
+  clear:both!important;
+  position:relative!important;
+  margin:0 auto 15px!important;
+  padding:2px 8px 11px!important;
+  text-align:center!important;
+  text-transform:uppercase!important;
+  font-size:clamp(10px,1.8vw,12px)!important;
+  font-weight:900!important;
+  line-height:1.5!important;
+  letter-spacing:clamp(1px,.22vw,1.8px)!important;
+  color:var(--gold-dark,#c47f1a)!important;
+  border-bottom:1px solid rgba(196,127,26,.2)!important;
+  white-space:normal!important;
+  overflow-wrap:anywhere!important;
+  word-break:normal!important;
+  box-sizing:border-box!important;
+}
+.section>.utom-mr-mooya-marker,
+.form-card>.utom-mr-mooya-marker,
+.modal-box>.utom-mr-mooya-marker{
+  float:none!important;
+}
+@media(max-width:600px){
+  .utom-mr-mooya-marker{
+    font-size:10px!important;
+    letter-spacing:1.05px!important;
+    margin-bottom:12px!important;
+    padding:1px 5px 9px!important;
+  }
+  .section,.form-card,.modal-box{
+    min-width:0!important;
+  }
+}
+/* The welcome greeting remains readable and centered on narrow phones. */
+#utomWelcomeScreen{padding:24px 18px!important;text-align:center!important}
+.utom-welcome-title{max-width:100%;overflow-wrap:anywhere;line-height:1.2}
+.utom-welcome-subtitle{max-width:100%;overflow-wrap:anywhere;line-height:1.5}
+</style>
+<script id="utom-time-aware-admin-welcome">
+(function(){
+  'use strict';
+  const ADMIN='Mabvuto Mooya';
+  function greetingForLusaka(){
+    const hour=Number(new Intl.DateTimeFormat('en-GB',{
+      timeZone:'Africa/Lusaka',hour:'2-digit',hourCycle:'h23'
+    }).format(new Date()));
+    if(hour>=5 && hour<12) return 'Good morning';
+    if(hour>=12 && hour<17) return 'Good afternoon';
+    return 'Good evening';
+  }
+  function updateGreeting(){
+    const greeting=greetingForLusaka();
+    const welcomeTitle=document.querySelector('#utomWelcomeScreen .utom-welcome-title');
+    if(welcomeTitle) welcomeTitle.textContent=greeting+', '+ADMIN;
+    const welcomeSub=document.querySelector('#utomWelcomeScreen .utom-welcome-subtitle');
+    if(welcomeSub) welcomeSub.textContent='Admin Workspace · '+ADMIN;
+    const home=document.getElementById('homeSection');
+    const main=home&&home.querySelector('#utomWelcomeStrip .welcome-main');
+    if(main) main.textContent=greeting+', '+ADMIN+'.';
+    const compact=document.getElementById('utomAdminGreeting');
+    if(compact) compact.innerHTML='Admin Workspace · <strong>'+ADMIN+'</strong>';
+  }
+  function ensureTopBranding(){
+    document.querySelectorAll('.section,.form-card,.modal-box').forEach(function(el){
+      let marker=el.querySelector(':scope > .utom-mr-mooya-marker');
+      if(!marker){
+        marker=document.createElement('div');
+        marker.className='utom-mr-mooya-marker';
+        marker.textContent='ADMIN WORKSPACE · '+ADMIN;
+        el.insertBefore(marker,el.firstChild);
+      }else if(el.firstElementChild!==marker){
+        el.insertBefore(marker,el.firstChild);
+      }
+    });
+  }
+  function init(){
+    updateGreeting();
+    ensureTopBranding();
+    if(window.MutationObserver){
+      const observer=new MutationObserver(function(){
+        ensureTopBranding();
+        updateGreeting();
+      });
+      observer.observe(document.querySelector('.app-root')||document.body,{
+        childList:true,subtree:true
+      });
+    }
+    // Refresh in case the page remains open while the daypart changes.
+    window.setInterval(updateGreeting,60000);
+  }
+  if(document.readyState==='loading'){
+    document.addEventListener('DOMContentLoaded',init,{once:true});
+  }else init();
+})();
+</script>
+
 </body>
 </html>
 
