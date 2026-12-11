@@ -19236,6 +19236,123 @@ onValue(classNotesRef, (snap) => {
                 scheduleRender('popup');
             });
 
+            // Bulk payment actions deliberately do not create notifications or open the notification composer.
+            async function runBulkPaymentDecision(decision) {
+                const pending = allTransactions.filter(tx => String(tx.status || '').toLowerCase() === 'pending');
+                if (!pending.length) {
+                    showToast('There are no pending payments to process.', 'info');
+                    return;
+                }
+                const approving = decision === 'approved';
+                const confirmed = await showConfirmPopup({
+                    icon: approving ? '💳' : '❌',
+                    type: approving ? 'info' : 'danger',
+                    title: approving ? 'Approve all pending payments?' : 'Reject all pending payments?',
+                    message: `${approving ? 'Approve' : 'Reject'} all ${pending.length} pending transaction${pending.length === 1 ? '' : 's'}? This action will be applied to every pending payment.`,
+                    okText: approving ? 'Approve all' : 'Reject all',
+                    okClass: approving ? 'btn-confirm-success' : 'btn-confirm-danger'
+                });
+                if (!confirmed) return;
+
+                const approveButton = document.getElementById('utomApproveAllPayments');
+                const rejectButton = document.getElementById('utomRejectAllPayments');
+                [approveButton, rejectButton].forEach(button => { if (button) button.disabled = true; });
+                let completed = 0, skipped = 0, failed = 0;
+
+                for (const tx of pending) {
+                    try {
+                        const txId = tx.id;
+                        const userId = tx.userId;
+                        if (!txId || !userId) { skipped++; continue; }
+
+                        if (!approving) {
+                            if (tx.source === 'pendingPurchases') {
+                                await update(ref(db, `pendingPurchases/${userId}/${txId}`), {
+                                    status: 'rejected', rejectedAt: serverTimestamp()
+                                });
+                            } else {
+                                await update(ref(db, `transactions/${txId}`), { status: 'rejected' });
+                            }
+                            tx.status = 'rejected';
+                            completed++;
+                            continue;
+                        }
+
+                        const itemId = tx.itemId;
+                        if (!itemId) { skipped++; continue; }
+                        let txData;
+                        if (tx.source === 'pendingPurchases') {
+                            const txSnap = await get(ref(db, `pendingPurchases/${userId}/${txId}`));
+                            txData = txSnap.val();
+                        } else {
+                            const txSnap = await get(ref(db, `transactions/${txId}`));
+                            txData = txSnap.val();
+                        }
+                        if (!txData || !txData.screenshot) { skipped++; continue; }
+
+                        const itemType = tx.itemType || txData.itemType || 'course';
+                        let durationType = 'lifetime';
+                        let durationValue = 0;
+                        if (itemType === 'course') {
+                            const snap = await get(ref(db, `courses/${itemId}`));
+                            if (snap.val()) { const item = snap.val(); durationType = item.durationType || 'lifetime'; durationValue = item.durationValue || 0; }
+                        } else if (itemType === 'subfolder') {
+                            const snap = await get(ref(db, `subfolders/${itemId}`));
+                            if (snap.val()) { const item = snap.val(); durationType = item.durationType || 'lifetime'; durationValue = item.durationValue || 0; }
+                        } else if (['test', 'quiz', 'exam', 'assignment'].includes(itemType)) {
+                            const snap = await get(ref(db, `assessments/${itemId}`));
+                            if (snap.val()) {
+                                const item = snap.val();
+                                const parts = item.duration ? item.duration.split(':').map(Number) : [0, 0];
+                                durationValue = (parts[0] || 0) * 60 + (parts[1] || 0);
+                                durationType = 'minutes';
+                            }
+                        }
+
+                        let expiresAt = null;
+                        if (durationType !== 'lifetime' && durationValue > 0) {
+                            const multipliers = { minutes: 60000, hours: 3600000, days: 86400000, weeks: 604800000, months: 2592000000 };
+                            if (multipliers[durationType]) expiresAt = Date.now() + durationValue * multipliers[durationType];
+                        }
+
+                        if (tx.source === 'pendingPurchases') {
+                            await set(ref(db, `transactions/${txId}`), {
+                                ...txData, userId, status: 'approved', approvedAt: serverTimestamp(),
+                                timestamp: Date.now(), date: new Date().toLocaleString()
+                            });
+                            await remove(ref(db, `pendingPurchases/${userId}/${txId}`));
+                        } else {
+                            await update(ref(db, `transactions/${txId}`), { status: 'approved' });
+                        }
+
+                        const approvalData = {
+                            approvedAt: serverTimestamp(), itemType,
+                            amount: tx.amount ?? txData.amount,
+                            itemTitle: tx.itemTitle || txData.itemTitle,
+                            durationType, durationValue
+                        };
+                        if (expiresAt) approvalData.expiresAt = expiresAt;
+                        await set(ref(db, `approvedPurchases/${userId}/${itemId}`), approvalData);
+                        tx.status = 'approved';
+                        completed++;
+                    } catch (error) {
+                        console.error('Bulk payment action failed for transaction', tx.id, error);
+                        failed++;
+                    }
+                }
+
+                renderAccount();
+                const actionLabel = approving ? 'approved' : 'rejected';
+                showToast(`${completed} payment${completed === 1 ? '' : 's'} ${actionLabel}.${skipped ? ` ${skipped} skipped (missing details or screenshot).` : ''}${failed ? ` ${failed} failed.` : ''}`, failed ? 'error' : 'success');
+                [approveButton, rejectButton].forEach(button => { if (button) button.disabled = false; });
+            }
+
+            document.addEventListener('click', event => {
+                if (event.target.closest('#utomApproveAllPayments')) runBulkPaymentDecision('approved');
+                if (event.target.closest('#utomRejectAllPayments')) runBulkPaymentDecision('rejected');
+            });
+
+
             // ---- registers listener ----
             onValue(registersRef, (snap) => {
                 try {
@@ -30556,6 +30673,13 @@ body.dark-mode .utom-pay-metric,body.dark-mode .utom-pay-toolbar,body.dark-mode 
 @media(max-width:760px){.utom-pay-hero{align-items:flex-start;flex-direction:column;padding:20px;border-radius:17px}.utom-pay-hero-side{width:100%}.utom-pay-overview{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.utom-pay-metric{padding:11px 9px;border-radius:12px}.utom-pay-metric-value{font-size:18px}.utom-pay-metric-top{font-size:9px}.utom-pay-metric-icon{width:25px;height:25px}.utom-pay-metric-note{font-size:9px}#filteredTransactionsList{grid-template-columns:1fr}.utom-pay-toolbar{align-items:stretch;flex-direction:column}.utom-pay-search-wrap{flex-basis:auto;width:100%}#accountSection .more-options-wrapper{align-self:stretch}#accountSection .more-options-btn{width:100%}#accountSection .more-options-dropdown{width:100%;right:0!important}.payment-action-modal .modal-box{padding:18px!important}.payment-action-modal .modal-box .pay-info-grid{grid-template-columns:1fr 1fr!important}}
 @media(max-width:390px){.utom-pay-overview{grid-template-columns:1fr}.utom-pay-metric{display:flex;align-items:center;justify-content:space-between}.utom-pay-metric-value{margin:0}.utom-pay-metric-note{display:none}.tx-main-row{grid-template-columns:minmax(0,1fr) auto!important}.tx-status-badge{grid-column:1;grid-row:2}.tx-screenshot-indicator{grid-column:1;grid-row:3}.tx-chevron{grid-column:2;grid-row:1/4}}
 
+
+.utom-bulk-payment-actions{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin:12px 0 16px;padding:14px 16px;background:#fff;border:1px solid #e9edf2;border-radius:14px;box-shadow:0 4px 16px rgba(25,35,55,.045)}
+.utom-bulk-payment-copy{display:flex;flex-direction:column;gap:3px;min-width:180px}.utom-bulk-payment-copy strong{font-size:12px;color:#253044;font-weight:850}.utom-bulk-payment-copy span{font-size:10px;color:#788395}
+.utom-bulk-payment-buttons{display:flex;gap:8px;flex-wrap:wrap}.utom-bulk-payment-buttons button{border:0;border-radius:10px;padding:10px 15px;font-size:11px;font-weight:850;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:38px;transition:transform .18s,opacity .18s}.utom-bulk-payment-buttons button:hover{transform:translateY(-1px)}.utom-bulk-payment-buttons button:disabled{opacity:.55;cursor:wait;transform:none}
+#utomApproveAllPayments{background:linear-gradient(135deg,#168653,#27ae70);color:#fff}#utomRejectAllPayments{background:linear-gradient(135deg,#b83e46,#e05252);color:#fff}
+body.dark-mode .utom-bulk-payment-actions{background:#20242b;border-color:#353b45}body.dark-mode .utom-bulk-payment-copy strong{color:#f0f2f5}body.dark-mode .utom-bulk-payment-copy span{color:#aeb7c4}
+@media(max-width:600px){.utom-bulk-payment-actions{align-items:stretch;flex-direction:column}.utom-bulk-payment-buttons{display:grid;grid-template-columns:1fr 1fr}.utom-bulk-payment-buttons button{width:100%;padding:10px 8px}}
 </style>
 <script id="utom-payment-centre-ui">
 (function(){
@@ -30571,8 +30695,10 @@ body.dark-mode .utom-pay-metric,body.dark-mode .utom-pay-toolbar,body.dark-mode 
   const big=page.querySelector('#bigEarningsDisplay');if(big)big.insertAdjacentElement('afterend',hero);else page.insertBefore(hero,page.firstChild);
   hero.insertAdjacentElement('afterend',metrics);
   const options=page.querySelector('.more-options-wrapper');if(options){options.insertAdjacentElement('beforebegin',toolbar);const btn=options.querySelector('#moreOptionsBtn');if(btn)btn.innerHTML='<i class="fas fa-sliders-h"></i> Manage payments <i class="fas fa-chevron-down" style="margin-left:4px;font-size:9px"></i>';}
-  const pills=page.querySelector('.filter-pills');if(pills){pills.insertAdjacentElement('beforebegin',document.createElement('div'));pills.previousElementSibling.className='utom-pay-filter-spacer';}
+  const pills=page.querySelector('.filter-pills');if(pills){pills.insertAdjacentElement('beforebegin',document.createElement('div'));pills.previousElementSibling.className='utom-pay-filter-spacer';const bulk=document.createElement('div');bulk.id='utomBulkPaymentActions';bulk.className='utom-bulk-payment-actions';bulk.innerHTML='<div class="utom-bulk-payment-copy"><strong>Pending payments</strong><span>Apply one decision to every transaction currently awaiting review.</span></div><div class="utom-bulk-payment-buttons"><button type="button" id="utomApproveAllPayments"><i class="fas fa-check-double"></i> Approve all</button><button type="button" id="utomRejectAllPayments"><i class="fas fa-times-circle"></i> Reject all</button></div>';pills.insertAdjacentElement('afterend',bulk);}
   const search=document.getElementById('utomPaymentSearch');if(search)search.addEventListener('input',filterVisibleTransactions);
+  const syncBulkVisibility=()=>{const box=document.getElementById('utomBulkPaymentActions');if(box)box.style.display=document.querySelector('#accountSection .filter-pill.active')?.dataset.filter==='pending'?'flex':'none';};
+  syncBulkVisibility();document.querySelectorAll('#accountSection .filter-pill').forEach(p=>p.addEventListener('click',()=>setTimeout(syncBulkVisibility,0)));
   updatePaymentMetrics();
  }
  function filterVisibleTransactions(){
